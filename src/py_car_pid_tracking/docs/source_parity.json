@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "samples": 120,
+  "max_absolute_difference": {
+    "preview_m": 0.0,
+    "heading_rad": 0.0,
+    "steering_deg": 1.1102230246251565e-16
+  },
+  "source": "D:\\Database\\py_car",
+  "notes": [
+    "source imported read-only with bytecode disabled",
+    "nonzero integral and derivative gains, varying dt",
+    "geometry comparison uses original matching weights",
+    "no CarSim backend, speed PID, DLL or actuator was run"
+  ]
+}

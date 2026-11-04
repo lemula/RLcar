@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package FileEvaluation;
+
+message FileEvaluationParam{
+	repeated string Indicators = 1;
+    string FilePath = 2;
+}
+
+message EvaluationResultItem{
+	string indictorName = 1;
+    string itemName = 2;
+	string fullName = 3;
+	string Value = 4;
+	uint32 status = 5;
+	double lowerLimit = 6;
+	double upperLimit = 7;
+	string unit = 8;
+}
+
+message EvaluationResultItems{
+	map<string, EvaluationResultItem> mapEvaluationResultItem = 1;
+}
+
+message FileEvaluationResult{
+	map<string, EvaluationResultItems> EvaluationResult = 1;
+}
+
+message SystemMessage{
+	uint32 systemStatus = 1;
+	string msg = 2;
+}

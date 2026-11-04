@@ -1,0 +1,113 @@
+# Localization parameters: state_receive/config/state_receive.yaml
+# Geometry, gains and hardware limits below remain unmeasured.
+pure_pursuit_controller:
+  ros__parameters:
+    use_sim_time: false
+    odom_topic: /vehicle/odometry
+    raw_steering_topic: /tracking/raw_steering_angle
+    raw_speed_topic: /tracking/raw_speed
+    wheelbase: 0.51
+    steering_sign: -1.0
+    max_steering_angle: 0.52
+    lookahead_base: 1.0
+    lookahead_gain: 1.0
+    min_lookahead: 1.0
+    max_lookahead: 2.0
+    target_speed: 0.15
+    max_speed: 0.25
+    fixed_speed_mode: true
+    max_lateral_acceleration: 0.5
+    minimum_curve_speed: 0.1
+    goal_tolerance: 0.5
+    goal_slowdown_distance: 3.0
+    pose_timeout: 0.25
+    max_cross_track_error: 1.0
+    control_rate: 30.0
+    search_back_segments: 5
+    search_ahead_segments: 120
+tracking_safety_supervisor:
+  ros__parameters:
+    use_sim_time: false
+    raw_steering_topic: /tracking/raw_steering_angle
+    raw_speed_topic: /tracking/raw_speed
+    controller_valid_topic: /tracking/controller_valid
+    odom_topic: /vehicle/odometry
+    emergency_stop_topic: /truck/emergency_stop
+    output_steering_topic: /truck/cmd_steering_angle
+    output_speed_topic: /truck/cmd_speed
+    start_enabled: false
+    require_emergency_topic: false
+    command_timeout: 0.25
+    pose_timeout: 0.25
+    max_steering_angle: 0.52
+    max_speed: 0.25
+    max_acceleration: 0.3
+    max_deceleration: 0.8
+    max_steering_rate: 0.4
+    publish_rate: 50.0
+    require_localization_valid: true
+    localization_valid_topic: /vehicle/localization_valid
+    expected_frame_id: mocap_world
+longitudinal_controller:
+  ros__parameters:
+    use_sim_time: false
+    target_speed_topic: /truck/cmd_speed
+    measured_speed_topic: /vehicle/estimated_speed
+    throttle_topic: /truck/cmd_throttle
+    kp: 0.5
+    ki: 0.0
+    kd: 0.0
+    integral_limit: 0.5
+    derivative_alpha: 0.2
+    throttle_feedforward: 0.0
+    max_target_speed: 0.25
+    max_measured_speed: 3.0
+    max_throttle: 0.2
+    stop_target_threshold: 0.02
+    target_timeout: 0.25
+    measured_speed_timeout: 0.25
+    control_rate: 50.0
+fixed_throttle_controller:
+  ros__parameters:
+    use_sim_time: false
+    target_speed_topic: /truck/cmd_speed
+    throttle_topic: /truck/cmd_throttle
+    fixed_throttle: 0.0
+    max_throttle: 0.2
+    stop_target_threshold: 0.02
+    target_timeout: 0.7
+    control_rate: 50.0
+stm32_serial_bridge:
+  ros__parameters:
+    use_sim_time: false
+    port: /dev/ttyTHS1
+    baudrate: 115200
+    steering_topic: /truck/cmd_steering_angle
+    throttle_topic: /truck/cmd_throttle
+    steering_feedback_topic: /truck/steering_angle_feedback
+    vehicle_steering_topic: /vehicle/steering_angle
+    steering_feedback_deg_topic: /truck/steering_angle_feedback_deg
+    vehicle_steering_valid_topic: /vehicle/steering_angle_valid
+    steering_feedback_sign: -1.0
+    steering_feedback_offset_deg: 0.0
+    max_feedback_abs_deg: 35.0
+    steering_feedback_timeout: 0.35
+    max_steering_deg: 30.0
+    command_timeout: 0.7
+    transmit_rate: 50.0
+    reconnect_interval: 1.0
+    dry_run: true
+trajectory_recorder:
+  ros__parameters:
+    use_sim_time: false
+    odom_topic: /vehicle/odometry
+    output_file: /home/orin24/RLcar/data/recorded_path.yaml
+    frame_id: mocap_world
+    recording_start_enabled: false
+    record_min_distance: 0.08
+    record_min_yaw_change: 0.03
+    duplicate_distance: 0.08
+    resample_spacing: 0.2
+    record_max_interval: 0.3
+    record_max_step: 0.3
+    record_max_implied_speed: 1.0

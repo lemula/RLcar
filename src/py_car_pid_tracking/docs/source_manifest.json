@@ -1,0 +1,18 @@
+{
+  "source": "D:\\Database\\py_car",
+  "date": "2026-10-27",
+  "sha256": {
+    "common.py": "d8a0bc0706d3880dab94be874c91f2897be58d849e37ffd703cce8f2db29b6be",
+    "preview_error.py": "e600c5b20667dd7169951de18dd7ca1ddff03c3572accfa9a104f721b4990db5",
+    "pid_controller.py": "435af661a5e31cc8521da92733cf45c1fa6890e924c36466b36b3d8c5811e1d8",
+    "tracking_logic.py": "2ddb89d7ad8ab6e8a560dafa4fc012ac2d7711faf752f6123e42c3525df1dead",
+    "docs/项目交接文档.md": "f8a9eedb9804aad00a1ebece5aeffb915c50cf3b18470f67a8e6c779a21692a1"
+  },
+  "ported_changes": [
+    "relative imports only in vendor/tracking_logic.py",
+    "ROS adapter converts heading rad to deg and steering deg to rad",
+    "fixed preview distance replaces CarSim minimum 4 m",
+    "longitudinal PID and CarSim backend are not used",
+    "curvature feedforward defaults to zero for two-error feedback"
+  ]
+}

@@ -1,0 +1,49 @@
+# mm, Z up, X forward. Offset reused from the old lidar configuration; unmeasured.
+# Live stream: uCameraSyncTime advances about 8336 us/frame at 120 Hz.
+# Server/Jetson clocks are not synchronized: keep Unix-age checks disabled.
+mocap_pose_adapter:
+  ros__parameters:
+    use_sim_time: false
+    server_ip: 192.168.2.5
+    server_port: 6868
+    rigid_body_id: -1
+    rigid_body_name: 'truck'
+    position_scale: 0.001
+    rear_axle_in_rigid_m:
+    - -0.7
+    - 0.0
+    - -0.42
+    world_from_mocap_quaternion:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    vehicle_in_rigid_quaternion:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 1.0
+    output_frame_id: mocap_world
+    output_child_frame_id: rear_axle
+    output_odom_topic: /vehicle/odometry
+    estimated_speed_topic: /vehicle/estimated_speed
+    state_valid_topic: /vehicle/localization_valid
+    velocity_window: 0.15
+    velocity_min_duration: 0.05
+    max_sample_gap: 0.25
+    max_abs_speed: 3.0
+    max_position_step: 0.3
+    state_timeout: 0.2
+    source_timestamp_field: uCameraSyncTime
+    source_timestamp_scale: 0.000001
+    source_timestamp_is_unix: false
+    max_source_age: 0.2
+    receive_rate: 240.0
+    publish_tf: true
+
+    # Freeze the first velocity-ready rear-axle pose; no in-motion reset service.
+    local_frame_enabled: true
+    local_frame_id: tracking_local
+    local_odom_topic: /vehicle/local_odometry
+    local_valid_topic: /vehicle/localization_valid_local
+    local_origin_topic: /vehicle/local_origin

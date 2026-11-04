@@ -1,0 +1,41 @@
+# Ported PID values are initial settings, NOT real-car calibrated gains.
+# Position/speed use SI; vendor PID heading error and steering use degrees internally.
+pid_tracking_controller:
+  ros__parameters:
+    use_sim_time: false
+    path_file: ''  # Empty selects the installed, explicitly marked example path.
+    preview_distance: 0.5  # m; replaces the source's inappropriate 4 m minimum.
+    wheelbase: 0.51  # copied from existing RLcar configuration, unmeasured.
+    steer_limit_deg: 20.0
+    kp_yaw: 0.25
+    ki_yaw: 0.0
+    kd_yaw: 0.0
+    kp_preview: 0.55
+    ki_preview: 0.0
+    kd_preview: 0.01
+    kff_curvature: 0.0  # two-error feedback; source feedforward was 0.6.
+    integral_limit: 8.0
+    max_preview_error: 0.5
+    max_heading_error_deg: 45.0
+    goal_tolerance: 0.15
+    search_ahead_segments: 120
+    search_back_segments: 5
+    matching_heading_weight: 0.5  # m/rad; source was 6.0 for full-size paths.
+    control_rate: 20.0
+    pose_timeout: 0.25
+    max_control_interval: 0.25
+    motion_gate_speed_mps: 0.15  # run/stop compatibility gate, NOT a speed PID setpoint.
+    steering_sign: -1.0  # same adapter convention as current RLcar; verify on hardware.
+    output_enabled: false  # preview only unless explicitly enabled by operator.
+    odom_topic: /vehicle/odometry
+    expected_child_frame: rear_axle
+    localization_valid_topic: /vehicle/localization_valid
+    raw_steering_topic: /tracking/raw_steering_angle
+    raw_speed_topic: /tracking/raw_speed
+    controller_valid_topic: /tracking/controller_valid
+    safety_enabled_topic: /tracking/safety_enabled
+
+fixed_throttle_controller:
+  ros__parameters:
+    fixed_throttle: 0.15  # explicitly requested by user, NOT bench validated.
+    target_timeout: 0.25

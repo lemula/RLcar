@@ -1,0 +1,13 @@
+{
+  "source": "D:\\Database\\py_car\\delay.py",
+  "sha256": "49efd68757965171a5788c79eff6a453bbc941a75ac3ff9e5a83843a619941c1",
+  "vendor_changes": [],
+  "unit": "sample steps",
+  "adaptations": [
+    "empty startup history, not fabricated initial measurements",
+    "preserve input odometry timestamps; suppress duplicate releases",
+    "live invalid/stop/estop clears control history immediately",
+    "state/control use separately configurable seed scales",
+    "default command delay affects steering; fixed throttle gated live"
+  ]
+}

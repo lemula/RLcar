@@ -1,0 +1,38 @@
+{
+  "status": "PASS",
+  "profiles": [
+    [
+      0,
+      0,
+      1,
+      1000
+    ],
+    [
+      4,
+      8,
+      1,
+      1000
+    ],
+    [
+      4,
+      8,
+      3,
+      2000
+    ],
+    [
+      6,
+      6,
+      1,
+      1000
+    ]
+  ],
+  "steps_per_profile": 500,
+  "total_comparisons": 2000,
+  "differences": 0,
+  "source": "D:\\Database\\py_car\\delay.py",
+  "notes": [
+    "original generator, seed schedule and FIFO indexing preserved",
+    "comparison uses explicit empty startup histories in both implementations",
+    "source imported read-only with bytecode disabled; no actuators"
+  ]
+}

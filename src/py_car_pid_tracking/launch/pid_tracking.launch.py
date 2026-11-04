@@ -1,0 +1,101 @@
+"""Launch PID steering, existing safety and gated fixed throttle; no speed PID."""
+
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+import yaml
+from tracking_experiment.launch_support import recorder_action, recording_defaults
+from state_receive.launch_support import receiver_action
+
+
+def generate_launch_description():
+    own_share = get_package_share_directory('py_car_pid_tracking')
+    truck_share = get_package_share_directory('truck_path_tracking')
+    state_share = get_package_share_directory('state_receive')
+    defaults = {
+        'params_file': os.path.join(own_share, 'config', 'pid_tracking.yaml'),
+        'actuation_params_file': os.path.join(truck_share, 'config', 'tracking.yaml'),
+        'state_params_file': os.path.join(state_share, 'config', 'state_receive.yaml'),
+        'path_file': '__from_config__', 'output_enabled': '__from_config__',
+        'odom_topic': '__from_config__', 'localization_valid_topic': '__from_config__',
+        'max_pose_age': '__from_config__',
+        'allow_state_hold': '__from_config__',
+        'serial_steering_topic': '__from_config__', 'serial_throttle_topic': '__from_config__',
+        'serial_command_timeout': '__from_config__',
+        'fixed_throttle': '__from_config__', 'preview_distance': '__from_config__',
+        'mocap_ip': '__from_config__', 'rigid_body_id': '__from_config__',
+        'rigid_body_name': '__from_config__', 'start_state_receive': 'true',
+        'start_fixed_throttle': 'true', 'start_serial_bridge': 'false',
+        'serial_dry_run': 'true', 'start_rviz': 'false',
+        'rviz_config': os.path.join(truck_share, 'rviz', 'tracking_light.rviz'),
+    }
+    defaults.update(recording_defaults())
+    args = {k: LaunchConfiguration(k) for k in defaults}
+
+    def configure(context):
+        pid_overrides = {}
+        for name, kind in [('path_file', str), ('output_enabled', bool),
+                           ('preview_distance', float), ('odom_topic', str),
+                           ('localization_valid_topic', str), ('max_pose_age', float),
+                           ('allow_state_hold', bool)]:
+            resolved = args[name].perform(context)
+            if resolved != '__from_config__':
+                pid_overrides[name] = ParameterValue(args[name], value_type=kind)
+        throttle_overrides = {}
+        resolved = args['fixed_throttle'].perform(context)
+        if resolved != '__from_config__':
+            throttle_overrides['fixed_throttle'] = ParameterValue(args['fixed_throttle'], value_type=float)
+        serial_overrides = {'dry_run': ParameterValue(args['serial_dry_run'], value_type=bool)}
+        for argument,parameter,kind in [('serial_steering_topic','steering_topic',str),
+                                        ('serial_throttle_topic','throttle_topic',str),
+                                        ('serial_command_timeout','command_timeout',float)]:
+            resolved = args[argument].perform(context)
+            if resolved != '__from_config__':
+                serial_overrides[parameter] = ParameterValue(args[argument],value_type=kind)
+        actuation_params = [args['actuation_params_file'], args['params_file']]
+        with open(args['params_file'].perform(context), encoding='utf-8') as stream:
+            pid = yaml.safe_load(stream)['pid_tracking_controller']['ros__parameters']
+        with open(args['state_params_file'].perform(context), encoding='utf-8') as stream:
+            source = yaml.safe_load(stream)['mocap_pose_adapter']['ros__parameters']
+        local = pid.get('use_local_coordinates', False)
+        def resolved(name, fallback):
+            value = args[name].perform(context)
+            return fallback if value == '__from_config__' else value
+        return [
+            recorder_action(args,
+                odom_topic=source['local_odom_topic' if local else 'output_odom_topic'],
+                valid_topic=source['local_valid_topic' if local else 'state_valid_topic'],
+                control_odom_topic=resolved('odom_topic', pid['odom_topic']),
+                controller_topic='/pid_tracking/status', mode='pid',
+                execution_steering_topic=resolved('serial_steering_topic', '/truck/cmd_steering_angle'),
+                execution_throttle_topic=resolved('serial_throttle_topic', '/truck/cmd_throttle'),
+                config_files=[args[k].perform(context) for k in
+                              ['params_file', 'state_params_file', 'actuation_params_file']]),
+            receiver_action(context, [args['state_params_file']], args,
+                            condition=IfCondition(args['start_state_receive'])),
+            Node(package='py_car_pid_tracking', executable='pid_tracker',
+                 name='pid_tracking_controller', parameters=[args['params_file'], pid_overrides],
+                 output='screen'),
+            Node(package='truck_path_tracking', executable='safety_supervisor',
+                 name='tracking_safety_supervisor', parameters=actuation_params, output='screen'),
+            Node(package='truck_path_tracking', executable='fixed_throttle_controller',
+                 name='fixed_throttle_controller', parameters=[*actuation_params, throttle_overrides],
+                 output='screen', condition=IfCondition(args['start_fixed_throttle'])),
+            Node(package='truck_path_tracking', executable='stm32_serial_bridge',
+                 name='stm32_serial_bridge', parameters=[*actuation_params, serial_overrides],
+                 output='screen', condition=IfCondition(args['start_serial_bridge'])),
+            Node(package='rviz2', executable='rviz2', name='pid_tracking_rviz',
+                 arguments=['-d', args['rviz_config']], output='screen',
+                 condition=IfCondition(args['start_rviz'])),
+        ]
+
+    return LaunchDescription([
+        *[DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()],
+        OpaqueFunction(function=configure),
+    ])
