@@ -8,18 +8,19 @@ pure_pursuit_controller:
     wheelbase: 0.51
     steering_sign: -1.0
     max_steering_angle: 0.52
-    lookahead_base: 1.0
+    lookahead_base: 0.8
     lookahead_gain: 1.0
-    min_lookahead: 1.0
-    max_lookahead: 2.0
+    min_lookahead: 0.8
+    max_lookahead: 1.6
     target_speed: 0.15
-    max_speed: 0.25
+    max_speed: 0.55
     fixed_speed_mode: true
     max_lateral_acceleration: 0.5
     minimum_curve_speed: 0.1
     goal_tolerance: 0.15
     goal_slowdown_distance: 3.0
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_cross_track_error: 0.3
     control_rate: 30.0
     search_back_segments: 5
@@ -50,8 +51,9 @@ tracking_safety_supervisor:
     require_emergency_topic: true
     command_timeout: 0.25
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_steering_angle: 0.52
-    max_speed: 0.25
+    max_speed: 0.55
     max_acceleration: 0.3
     max_deceleration: 0.8
     max_steering_rate: 0.4
@@ -98,7 +100,7 @@ stm32_serial_bridge:
     steering_feedback_offset_deg: 0.0
     max_feedback_abs_deg: 35.0
     steering_feedback_timeout: 0.35
-    max_steering_deg: 30.0
+    max_steering_deg: 20.0
     command_timeout: 0.25
     transmit_rate: 50.0
     reconnect_interval: 1.0

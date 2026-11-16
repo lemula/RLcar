@@ -23,6 +23,7 @@ pid_tracking_controller:
     matching_heading_weight: 0.5  # m/rad; source was 6.0 for full-size paths.
     control_rate: 20.0
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_control_interval: 0.25
     motion_gate_speed_mps: 0.15  # run/stop compatibility gate, NOT a speed PID setpoint.
     steering_sign: -1.0  # same adapter convention as current RLcar; verify on hardware.

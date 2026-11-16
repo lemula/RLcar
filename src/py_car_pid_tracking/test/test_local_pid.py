@@ -76,6 +76,7 @@ def test_origin_change_latches_stop_until_disabled_reload_and_fresh_state(node):
     assert response.success
     assert node.origin == second and node.origin_fault is None
     assert node.current_pose is None
+    assert node.last_valid_true_time is None
     node.odom_callback(pose(node,second.stamp_ns-1))
     assert node.current_pose is None
     assert 'predates' in node.pose_fault
@@ -87,12 +88,15 @@ def test_origin_change_latches_stop_until_disabled_reload_and_fresh_state(node):
 def test_recorded_path_reload_preserves_its_world_location(node):
     current = origin(node,x=3.)
     node.origin_callback(String(data=json.dumps(current.as_dict())))
+    node.valid_callback(Bool(data=True))
+    assert node.last_valid_true_time is not None
     data = yaml.safe_load(open(node.path_file))
     data['local_origin'] = origin(node,x=4.).as_dict()
     with open(node.path_file,'w') as stream:
         yaml.safe_dump(data,stream)
     response = node.reload_path(None,NS(success=False,message=''))
     assert response.success
+    assert node.last_valid_true_time is None
     assert node.points[0].x == pytest.approx(1.)
     assert node.points[1].x == pytest.approx(5.)
 

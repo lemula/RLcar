@@ -4,7 +4,7 @@
 
 ## 控制契约
 
-输入为 `state_receive` 发布的后轴中心 `/vehicle/odometry` 和定位有效性 `/vehicle/localization_valid`。路径与定位使用同一个 `mocap_world`。不自动平移或旋转外部世界坐标，不继承 CarSim 大尺度路径。
+标准入口使用后轴 `/vehicle/local_odometry`、`/vehicle/localization_valid_local` 和 `/vehicle/local_origin`，路径随局部坐标会话绑定；独立 world profile 保持世界输入。
 
 车辆状态定义为两维，按以下顺序发布到 `/pid_tracking/state`：
 
@@ -27,7 +27,7 @@ steering_deg = clip(-(PID_heading(e_heading_deg) + PID_preview(e_preview))
                     + curvature_feedforward)
 ```
 
-ROS 节点在边界将航向 rad 转 deg、物理转角 deg 转 rad；再按既有 `steering_sign=-1` 适配 STM32 右正命令。实际转角反馈仍是单独的 `/vehicle/steering_angle`，不将命令冒充测量。
+ROS 节点在边界将航向 rad 转 deg、PID 软件转角 deg 转 rad；再按既有 `steering_sign=-1` 适配执行侧符号。软件转角与真实前轮角的映射尚待静态确认；`steering_physical_rad` 是遗留名称，不能将其当作 ADC 测量。实际转角反馈仍是单独的 `/vehicle/steering_angle`，不将命令冒充测量。
 
 源默认曲率前馈系数是 0.6，本包默认 **0.0**，即只使用上述双误差反馈。`motion_gate_speed_mps` 仅用于复用既有安全监督与固定油门的运行/停止门控；它不构成实际车速目标或速度闭环。固定油门不保证恒速。
 
@@ -35,8 +35,8 @@ ROS 节点在边界将航向 rad 转 deg、物理转角 deg 转 rad；再按既�
 
 - 不加载 CarSim DLL、仿真后端、模拟时延或 RL 权重。
 - 内部位置 m、ROS 转角 rad、时刻 s，不复用原工程的 km/h 数值。
-- 预瞄距离独立配置，初值 0.5 m；不继承 4 m 最小值。
-- PID 默认增益沿用原值，轴距 0.51 m 和命令符号沿用当前 RLcar 配置；均未经此次实车标定。
+- 标准 YAML 预瞄距离 0.3 m；不继承 CarSim 构造函数的 4 m 最小值。
+- 标准 YAML 采用待验证候选 kp_preview=30、kp_yaw=0.8、I/D=0、软件转角限幅 10°；轴距与命令符号沿用当前纯跟踪配置。
 - 路径匹配保留原线段投影算法，搜索窗口和航向评分权重按小车尺度配置；默认权重 0.5 m/rad，不把原 6.0 当作标定结果。
 - 控制周期名义上为 0.05 s；PID 使用实际控制间隔，间隔异常时停止并重置。
 - 默认预览模式仍计算和发布误差/物理转角诊断，但候选控制和运行门控均为零，controller_valid=false。
@@ -85,14 +85,14 @@ ROS_DOMAIN_ID=217 colcon test --packages-select state_receive truck_path_trackin
 colcon test-result --verbose
 ```
 
-软件验证、数值仿真与实车结果分别报告。PID 增益、0.5 m 预瞄和 0.15 固定油门都是待实车确认的初值，不能将源码移植或离线测试通过表述为实车跟踪成功。
+软件验证、数值仿真与实车结果分别报告。PID 增益、0.3 m 预瞄和 0.15 固定油门都是待 PID 实车确认的初值，不能将源码移植或离线测试通过表述为实车跟踪成功。
 
 
 ## 默认局部轨迹与会话检查（2026-10-28）
 
 标准 pid_tracking.launch.py 默认 YAML 现在开启 use_local_coordinates，
 订阅 `/vehicle/local_odometry`、`/vehicle/localization_valid_local` 和
-`/vehicle/local_origin`。节点在 path_file 为空时会寻找 example_path_local.yaml，但当前源码树缺少该文件；请显式传入存在的局部路径。逻辑
+`/vehicle/local_origin`。标准 YAML 已指定现有 lane_change_local.yaml；类默认在 path_file 为空时仍会寻找缺失的 example_path_local.yaml，裸运行时请显式指定路径。逻辑
 frame_id=tracking_local。世界模式也须显式指定 `mocap_world` 路径；裸运行不加载 YAML 的类默认仍兼容原世界模式。
 
 原点到达前不控制。加载原点后，实际参考路径和状态 frame 均绑定到
@@ -121,3 +121,29 @@ ros2 launch py_car_pid_tracking pid_tracking.launch.py \
 普通启动仍为 output_enabled=false，串口关闭，安全监督未使能，固定油门
 设置仍为 0.15。添加坐标系不会使能运动。已有独立接收节点时，PID 启动
 应设置 start_state_receive:=false，避免双发布。
+
+
+## 首轮 PID 配置（2026-11-04）
+
+根据 tj1 Pure Pursuit 记录，当前符号调整后执行指令到已标定前轮反馈的动态增益约 1.8，尚未进行输出映射静态校准。首轮候选参数因此使用 kp_preview=30.0（命令度/m）、kp_yaw=0.8（命令度/航向度）、preview_distance=0.3 m，I/D 与额外前馈均为 0；20 Hz 控制、固定油门 0.15。保持现有执行映射，不把 70/2 直接搬到实车。限幅在 PID、安全监督与串口三层同时设为软件命令 ±10°，并非实测前轮 ±10°。max_preview_error=0.3 m 与后轴横向偏差不是同一个量。
+
+pid_tracking.yaml 现在同时包含完整 safety/fixed_throttle/serial 覆盖，按当前纯跟踪实车入口保留真实转角反馈、STM32 连接、adc-4 固件、定位和 1.0 m/s 实测速度门控，以及 0.25 s 指令超时。通用 actuation_params_file 先读，PID YAML 后读；不要在自定义 PID YAML 时丢弃这些门控。标准 YAML 路径为 lane_change_local.yaml，无人工时延；默认 output_enabled=false、串口关闭、软件急停锁存且跟踪禁用。
+
+零输出预览：
+
+```bash
+cd /home/orin24/RLcar
+source ./setup_env.sh
+ros2 launch py_car_pid_tracking pid_tracking.launch.py
+```
+
+已有独立 state_receive 时加 `start_state_receive:=false`；禁止与 Pure Pursuit 控制、安全监督、油门或串口节点并行。纯跟踪和本 PID 标准配置都保持外部急停心跳要求。
+
+现场无可读硬件急停状态时，专用操作模式需要显式传入 `software_estop_test_mode:=true manual_hardware_estop_ack:=true`；仅在人员能够操作独立硬件急停且场地清空时使用。该模式只在 launch 层取消缺失的外部急停话题要求，启动仍禁用且软件急停锁存；定位、真实转角反馈、连接、固件和速度门控继续保留。缺少 acknowledgement 会在启动前拒绝。PID 时延组合也转发这两个参数；首轮请使用上面的无时延 PID 入口。
+
+自动 CSV、轨迹/误差图片和停止原因记录默认开启，保存到 `/home/orin24/RLcar/results/独立目录/`。PID 路径重载服务是 `/pid_tracking/reload_path`（Trigger），应在停止、禁用后使用。上述候选只经过离线回放和隔离 ROS 验证，未完成 PID 实车整定；执行映射修正为一比一后需重新选择增益及限幅，不能继续叠加旧增益补偿。
+
+
+## Localization last-true timeout (2026-11-10)
+
+Safety, Pure Pursuit and PID now require a true localization flag within `localization_valid_timeout: 0.25` seconds. False messages do not refresh the deadline or immediately discard an otherwise valid pose. Startup still requires a true; expiry stops, and recovery never automatically enables safety. Odometry validity/freshness, command, feedback, firmware, connection and emergency gates remain independent. See `/home/orin24/RLcar/LOCALIZATION_TRUE_TIMEOUT_20261110.md`.

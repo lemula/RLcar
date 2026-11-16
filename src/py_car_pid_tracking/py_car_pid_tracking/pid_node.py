@@ -22,8 +22,8 @@ from .path_origin import recorded_origin, rebase_points
 
 
 class PidTrackingNode(Node):
-    def __init__(self):
-        super().__init__('pid_tracking_controller')
+    def __init__(self, node_name='pid_tracking_controller'):
+        super().__init__(node_name)
         defaults = {
             **vars(PidSettings()), 'path_file': '',
             'odom_topic': '/vehicle/odometry',
@@ -34,6 +34,7 @@ class PidTrackingNode(Node):
             'safety_enabled_topic': '/tracking/safety_enabled',
             'expected_child_frame': 'rear_axle',
             'control_rate': 20.0, 'pose_timeout': 0.25, 'max_pose_age': 0.0,
+            'localization_valid_timeout': 0.25,
             'allow_state_hold': False,
             'max_control_interval': 0.25, 'motion_gate_speed_mps': 0.15,
             'steering_sign': -1.0, 'output_enabled': False,
@@ -71,6 +72,7 @@ class PidTrackingNode(Node):
             raise ValueError('control_rate must be finite and positive')
         self.period = 1.0 / rate
         self.pose_timeout = float(value('pose_timeout'))
+        self.localization_valid_timeout = float(value('localization_valid_timeout'))
         configured_age = float(value('max_pose_age'))
         self.max_pose_age = configured_age if configured_age > 0 else self.pose_timeout
         if not math.isfinite(configured_age) or configured_age < 0:
@@ -80,7 +82,8 @@ class PidTrackingNode(Node):
         self.motion_gate = float(value('motion_gate_speed_mps'))
         self.steering_sign = float(value('steering_sign'))
         if not all(math.isfinite(v) and v > 0 for v in (
-                self.period, self.pose_timeout, self.max_interval, self.motion_gate)):
+                self.period, self.pose_timeout, self.max_interval, self.motion_gate,
+                self.localization_valid_timeout)):
             raise ValueError('period, timeouts and motion gate must be positive')
         if self.max_interval < self.period:
             raise ValueError('max_control_interval must cover one control period')
@@ -112,6 +115,7 @@ class PidTrackingNode(Node):
         self.last_source_stamp = None
         self.localization_valid = False
         self.last_valid_time = None
+        self.last_valid_true_time = None
         self.safety_enabled = False
         self.last_safety_time = None
         self.last_control_time = None
@@ -184,6 +188,8 @@ class PidTrackingNode(Node):
     def valid_callback(self, message):
         self.localization_valid = bool(message.data)
         self.last_valid_time = time.monotonic()
+        if self.localization_valid:
+            self.last_valid_true_time = self.last_valid_time
 
     def safety_callback(self, message):
         enabled = bool(message.data)
@@ -206,9 +212,11 @@ class PidTrackingNode(Node):
         source_age = (self.get_clock().now().nanoseconds - self.last_source_stamp) * 1e-9
         if not -0.05 <= source_age <= self.max_pose_age:
             return False, 'odometry source timestamp timeout'
-        if not self.localization_valid or self.last_valid_time is None:
-            return False, 'localization is invalid'
-        if now - self.last_valid_time > self.pose_timeout:
+        if self.last_valid_true_time is None:
+            return False, 'no valid localization received'
+        if not 0 <= now - self.last_valid_true_time <= self.localization_valid_timeout:
+            return False, 'localization valid-state timeout'
+        if self.last_valid_time is None or not 0 <= now - self.last_valid_time <= self.pose_timeout:
             return False, 'localization validity timeout'
         return True, 'ready'
 
@@ -233,6 +241,7 @@ class PidTrackingNode(Node):
                   and now - self.last_safety_time <= self.pose_timeout)
         try:
             result = self.tracker.update(*self.current_pose, dt, active=active)
+            result = self.transform_tracking_result(result, dt, active)
         except ValueError as error:
             self.reason = str(error)
             self.tracker.reset_integrators()
@@ -256,6 +265,10 @@ class PidTrackingNode(Node):
         self.speed_pub.publish(Float32(data=0.0 if result.goal_reached else self.motion_gate))
         self.valid_pub.publish(Bool(data=True))
 
+    def transform_tracking_result(self, result, dt, active):
+        """Extension point for bounded steering compensation; PID is unchanged."""
+        return result
+
     def publish_status(self):
         self.status_pub.publish(String(data=json.dumps({
             'reason': self.reason, 'output_enabled': self.output_enabled,
@@ -269,6 +282,10 @@ class PidTrackingNode(Node):
             'use_local_coordinates': self.use_local, 'origin_fault': self.origin_fault,
             'local_origin': None if self.origin is None else self.origin.as_dict(),
             'receive_timeout_s': self.pose_timeout,
+            'localization_valid': self.localization_valid,
+            'localization_true_age_s': (None if self.last_valid_true_time is None else
+                                      time.monotonic()-self.last_valid_true_time),
+            'localization_valid_timeout_s': self.localization_valid_timeout,
         }, allow_nan=False)))
 
     def publish_reference(self):
@@ -322,6 +339,7 @@ class PidTrackingNode(Node):
         self.last_pose_time = self.last_source_stamp = self.last_control_time = None
         self.localization_valid = False
         self.last_valid_time = None
+        self.last_valid_true_time = None
         self.publish_zero()
         self.goal_pub.publish(Bool(data=False))
         self.publish_reference()

@@ -12,6 +12,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 import yaml
 from tracking_experiment.launch_support import recorder_action, recording_defaults
 from state_receive.launch_support import receiver_action
+from py_car_pid_tracking.launch_safety import safety_overrides
 
 
 def generate_launch_description():
@@ -22,6 +23,7 @@ def generate_launch_description():
         'params_file': os.path.join(own_share, 'config', 'pid_tracking.yaml'),
         'actuation_params_file': os.path.join(truck_share, 'config', 'tracking.yaml'),
         'state_params_file': os.path.join(state_share, 'config', 'state_receive.yaml'),
+        'software_estop_test_mode': 'false', 'manual_hardware_estop_ack': 'false',
         'path_file': '__from_config__', 'output_enabled': '__from_config__',
         'odom_topic': '__from_config__', 'localization_valid_topic': '__from_config__',
         'max_pose_age': '__from_config__',
@@ -63,6 +65,13 @@ def generate_launch_description():
             pid = yaml.safe_load(stream)['pid_tracking_controller']['ros__parameters']
         with open(args['state_params_file'].perform(context), encoding='utf-8') as stream:
             source = yaml.safe_load(stream)['mocap_pose_adapter']['ros__parameters']
+        safety_profile = {}
+        for filename in ['actuation_params_file', 'params_file']:
+            with open(args[filename].perform(context), encoding='utf-8') as stream:
+                safety_profile.update((yaml.safe_load(stream) or {}).get(
+                    'tracking_safety_supervisor', {}).get('ros__parameters', {}))
+        safety_extra = safety_overrides(args['software_estop_test_mode'].perform(context),
+            args['manual_hardware_estop_ack'].perform(context), pid, source, safety_profile)
         local = pid.get('use_local_coordinates', False)
         def resolved(name, fallback):
             value = args[name].perform(context)
@@ -83,7 +92,7 @@ def generate_launch_description():
                  name='pid_tracking_controller', parameters=[args['params_file'], pid_overrides],
                  output='screen'),
             Node(package='truck_path_tracking', executable='safety_supervisor',
-                 name='tracking_safety_supervisor', parameters=actuation_params, output='screen'),
+                 name='tracking_safety_supervisor', parameters=[*actuation_params, safety_extra], output='screen'),
             Node(package='truck_path_tracking', executable='fixed_throttle_controller',
                  name='fixed_throttle_controller', parameters=[*actuation_params, throttle_overrides],
                  output='screen', condition=IfCondition(args['start_fixed_throttle'])),

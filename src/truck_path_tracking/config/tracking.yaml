@@ -21,6 +21,7 @@ pure_pursuit_controller:
     goal_tolerance: 0.5
     goal_slowdown_distance: 3.0
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_cross_track_error: 1.0
     control_rate: 30.0
     search_back_segments: 5
@@ -39,6 +40,7 @@ tracking_safety_supervisor:
     require_emergency_topic: false
     command_timeout: 0.25
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_steering_angle: 0.52
     max_speed: 0.25
     max_acceleration: 0.3

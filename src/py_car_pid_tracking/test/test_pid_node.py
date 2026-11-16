@@ -161,3 +161,42 @@ def test_intentional_hold_requires_a_live_relay_heartbeat(node):
     assert node.inputs_ready(time.monotonic())[0]
     node.last_valid_time -= 0.3
     assert not node.inputs_ready(time.monotonic())[0]
+
+
+def test_short_false_preserves_ready_state_without_refreshing_true(node, monkeypatch):
+    clock = [10.0]
+    monkeypatch.setattr(time, 'monotonic', lambda: clock[0])
+    node.odom_callback(pose(node))
+    node.valid_callback(Bool(data=True))
+    clock[0] += .026
+    node.valid_callback(Bool(data=False))
+    assert node.last_valid_true_time == 10.0
+    assert node.inputs_ready(clock[0]) == (True, 'ready')
+    node.valid_callback(Bool(data=True))
+    assert node.last_valid_true_time == clock[0]
+
+
+def test_repeated_false_cannot_keep_pid_ready_after_true_timeout(node, monkeypatch):
+    clock = [10.0]
+    monkeypatch.setattr(time, 'monotonic', lambda: clock[0])
+    node.odom_callback(pose(node))
+    node.valid_callback(Bool(data=True))
+    for current in [10.1, 10.2, 10.249]:
+        clock[0] = current
+        node.last_pose_time = current
+        node.valid_callback(Bool(data=False))
+        assert node.inputs_ready(current)[0]
+    clock[0] = 10.251
+    node.last_pose_time = clock[0]
+    node.valid_callback(Bool(data=False))
+    assert node.inputs_ready(clock[0]) == (False, 'localization valid-state timeout')
+    node.control_loop()
+    assert node.speed_pub.values[-1].data == 0
+    assert node.valid_pub.values[-1].data is False
+
+
+def test_false_before_first_true_cannot_initialize_pid(node):
+    node.odom_callback(pose(node))
+    node.valid_callback(Bool(data=False))
+    assert node.last_valid_true_time is None
+    assert node.inputs_ready(time.monotonic()) == (False, 'no valid localization received')

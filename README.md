@@ -141,7 +141,7 @@ ROS 转角为 **rad**，`*_deg` 和 STM32 JSON `steering` 为 **deg**；`/truck/
 | 车体几何/转角 | `pure_pursuit_lane_change.yaml` 或 `tracking.yaml` 的 `pure_pursuit_controller.wheelbase`、`steering_sign`、`max_steering_angle`；`pid_tracking.yaml` 的 `pid_tracking_controller.wheelbase`、`steering_sign`、`steer_limit_deg` | 当前轴距 0.51 m、转向命令符号 -1；纯跟踪上限 0.52 rad，PID 上限 20°。安全监督和串口另有限幅，换车须核对各层符号与限制。 |
 | 转角反馈/串口 | 选用的执行 YAML：`stm32_serial_bridge.port`、`baudrate`、`steering_feedback_sign`、`steering_feedback_offset_deg`、`max_feedback_abs_deg`、`max_steering_deg` | 当前 `/dev/ttyTHS1`、115200、反馈符号 -1、偏移 0°、35°/30°。先以实测 ADC 和车轮方向校零。串口只能由一个桥节点占用。 |
 | Pure Pursuit | `pure_pursuit_lane_change.yaml` 或 `tracking.yaml`：`lookahead_base`、`lookahead_gain`、`min_lookahead`、`max_lookahead`、`target_speed`、`fixed_speed_mode`、`goal_tolerance`、`max_cross_track_error` | 专用配置预瞄 1～2 m、目标速度 0.15 m/s 仅用于运行门控；`fixed_speed_mode=true` 固定目标，`false` 按路径点速度/曲率等逻辑生成目标。使用固定油门时均不保证实际速度。 |
-| PID 转向 | `py_car_pid_tracking/config/pid_tracking.yaml`：`preview_distance`、`kp/ki/kd_yaw`、`kp/ki/kd_preview`、`kff_curvature`、`integral_limit` | 当前 0.5 m；航向 PID 0.25/0/0，预瞄 PID 0.55/0/0.01，前馈 0。先校验符号与预瞄误差，再逐步调增益；这些值不是实车标定结果。 |
+| PID 转向 | `py_car_pid_tracking/config/pid_tracking.yaml`：`preview_distance`、`kp/ki/kd_yaw`、`kp/ki/kd_preview`、`kff_curvature`、`integral_limit` | 当前首轮候选预瞄 0.3 m；航向 PID 0.8/0/0，预瞄 PID 30/0/0，前馈 0，软件命令限幅 10°。适用于当前约 1.8 倍执行增益，尚未完成 PID 实车验证。 |
 | PID 约束 | 同文件：`max_preview_error`、`max_heading_error_deg`、`matching_heading_weight`、`goal_tolerance`、`motion_gate_speed_mps`、`control_rate` | 当前 0.5 m、45°、0.5 m/rad、0.15 m、0.15 m/s、20 Hz。`motion_gate_speed_mps` 仅是运行/停止门控值，非速度闭环设定。 |
 | 固定油门 | 专用纯跟踪 YAML 或 PID YAML：`fixed_throttle_controller.fixed_throttle`、`max_throttle`、`target_timeout` | 专用/PID 当前请求 0.15，专用限幅 0.2；旧通用 `tracking.yaml` 的固定油门默认 **0.0**。固件驱动比例另在 STM32 工程配置，不能从 ROS 数值直接推断 PWM。 |
 | 速度 PID 可选 | `tracking.yaml`：`longitudinal_controller.kp/ki/kd`、`max_target_speed`、`max_measured_speed` 等；`tracking.launch.py longitudinal_mode:=speed|throttle` | 通用入口默认 `speed`，专用纯跟踪和 PID 入口使用固定油门。速度 PID 的旧增益为占位值，不应与固定油门节点同时驱动同一话题。 |
@@ -225,3 +225,13 @@ ros2 topic echo /tracking/safety_status --field data
 可用启动参数为 `record_experiment:=false`、`results_root:=/自定义目录`、`record_sample_rate:=30.0`。记录器只订阅，不发控制命令。运行中的旧 launch 不会自动加载新节点；下次启动生效。完整字段、异步采样口径、强制退出恢复和保存服务见 [tracking_experiment/README.md](src/tracking_experiment/README.md)。
 
 安全状态新增 `last_automatic_stop` 保存活动期间首次自动停止的原因和时间；停用后的后继错误不覆盖该记录。它是诊断信息，不放宽原有安全门控。
+
+
+## PID 首轮准备（2026-11-04）
+
+`py_car_pid_tracking/config/pid_tracking.yaml` 已将默认路径、30/0.8 比例增益、0.3 m 预瞄和完整执行门控准备好。标准入口仍是零输出预览；固定油门 0.15，无人工时延，自动 CSV/绘图开启。该 YAML 后加载并覆盖通用 actuation 配置，保留与当前纯跟踪链一致的反馈/固件/连接/定位/速度检查，三层软件转角限幅 10°。人工硬件急停现场模式用 `software_estop_test_mode:=true manual_hardware_estop_ack:=true`，默认关闭，未确认时拒绝启动。详细单位、操作边界及路径重载见 [PID README](src/py_car_pid_tracking/README.md)。本次准备未使能或试驾车辆。
+
+
+## Localization last-true timeout (2026-11-10)
+
+Safety, Pure Pursuit and PID now require a true localization flag within `localization_valid_timeout: 0.25` seconds. False messages do not refresh the deadline or immediately discard an otherwise valid pose. Startup still requires a true; expiry stops, and recovery never automatically enables safety. Odometry validity/freshness, command, feedback, firmware, connection and emergency gates remain independent. See `/home/orin24/RLcar/LOCALIZATION_TRUE_TIMEOUT_20261110.md`.

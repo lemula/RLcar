@@ -24,6 +24,7 @@ def generate_launch_description():
         'state_params_file':os.path.join(state,'config','state_receive.yaml'),
         'actuation_params_file':os.path.join(truck,'config','tracking.yaml'),
         'path_file':'__from_config__','output_enabled':'__from_config__',
+        'software_estop_test_mode':'false','manual_hardware_estop_ack':'false',
         'fixed_throttle':'__from_config__','preview_distance':'__from_config__',
         'mocap_ip':'__from_config__','rigid_body_id':'__from_config__',
         'rigid_body_name':'__from_config__','start_state_receive':'true',

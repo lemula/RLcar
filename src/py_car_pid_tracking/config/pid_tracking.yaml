@@ -1,32 +1,38 @@
-# Ported PID values are initial settings, NOT real-car calibrated gains.
-# Position/speed use SI; vendor PID heading error and steering use degrees internally.
+# PID first-trial profile for the CURRENT command-to-road-wheel mapping.
+# Candidate, not a calibrated/optimal PID. tj1 dynamic fit suggests ~1.8 output gain.
+# kp_preview: command-deg/m; kp_yaw: command-deg/heading-deg. ROS topics remain rad.
+# Software steering limit 10 deg is NOT a measured front-wheel limit.
+# Feedback/firmware/connection/speed gates copied from the current PP hardware profile.
+# Strict external emergency input remains required unless the explicit acknowledged
+# software_estop_test_mode launch option is selected. No artificial delay here.
 pid_tracking_controller:
   ros__parameters:
     use_sim_time: false
-    path_file: ''  # Empty selects the installed, explicitly marked example path.
-    preview_distance: 0.5  # m; replaces the source's inappropriate 4 m minimum.
-    wheelbase: 0.51  # copied from existing RLcar configuration, unmeasured.
+    path_file: /home/orin24/RLcar/src/truck_path_tracking/path/lane_change_local.yaml
+    preview_distance: 0.5
+    wheelbase: 0.51
     steer_limit_deg: 20.0
-    kp_yaw: 0.25
+    kp_yaw: 0.5
     ki_yaw: 0.0
     kd_yaw: 0.0
-    kp_preview: 0.55
+    kp_preview: 20.0
     ki_preview: 0.0
-    kd_preview: 0.01
-    kff_curvature: 0.0  # two-error feedback; source feedforward was 0.6.
+    kd_preview: 0.0
+    kff_curvature: 0.0
     integral_limit: 8.0
-    max_preview_error: 0.5
+    max_preview_error: 0.4
     max_heading_error_deg: 45.0
     goal_tolerance: 0.15
     search_ahead_segments: 120
     search_back_segments: 5
-    matching_heading_weight: 0.5  # m/rad; source was 6.0 for full-size paths.
+    matching_heading_weight: 0.5
     control_rate: 20.0
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_control_interval: 0.25
-    motion_gate_speed_mps: 0.15  # run/stop compatibility gate, NOT a speed PID setpoint.
-    steering_sign: -1.0  # same adapter convention as current RLcar; verify on hardware.
-    output_enabled: false  # preview only unless explicitly enabled by operator.
+    motion_gate_speed_mps: 0.15
+    steering_sign: -1.0
+    output_enabled: false
     odom_topic: /vehicle/local_odometry
     use_local_coordinates: true
     local_frame_id: tracking_local
@@ -37,8 +43,71 @@ pid_tracking_controller:
     raw_speed_topic: /tracking/raw_speed
     controller_valid_topic: /tracking/controller_valid
     safety_enabled_topic: /tracking/safety_enabled
-
 fixed_throttle_controller:
   ros__parameters:
-    fixed_throttle: 0.15  # explicitly requested by user, NOT bench validated.
+    use_sim_time: false
+    target_speed_topic: /truck/cmd_speed
+    throttle_topic: /truck/cmd_throttle
+    fixed_throttle: 0.15
+    max_throttle: 0.2
+    stop_target_threshold: 0.02
     target_timeout: 0.25
+    control_rate: 50.0
+tracking_safety_supervisor:
+  ros__parameters:
+    use_sim_time: false
+    raw_steering_topic: /tracking/raw_steering_angle
+    raw_speed_topic: /tracking/raw_speed
+    controller_valid_topic: /tracking/controller_valid
+    odom_topic: /vehicle/odometry
+    emergency_stop_topic: /truck/emergency_stop
+    output_steering_topic: /truck/cmd_steering_angle
+    output_speed_topic: /truck/cmd_speed
+    start_enabled: false
+    require_emergency_topic: true
+    command_timeout: 0.25
+    pose_timeout: 0.25
+    localization_valid_timeout: 0.25
+    max_steering_angle: 0.35
+    max_speed: 0.25
+    max_acceleration: 0.3
+    max_deceleration: 0.8
+    max_steering_rate: 0.4
+    publish_rate: 50.0
+    require_localization_valid: true
+    localization_valid_topic: /vehicle/localization_valid
+    expected_frame_id: mocap_world
+    emergency_timeout: 0.25
+    require_steering_feedback: true
+    feedback_timeout: 0.35
+    max_feedback_abs_angle: 0.6108652381980153
+    steering_feedback_topic: /vehicle/steering_angle
+    steering_feedback_valid_topic: /vehicle/steering_angle_valid
+    required_firmware_id: cmd-zgt6-tft-adc-4
+    firmware_status_topic: /truck/stm32_status
+    firmware_timeout: 0.35
+    require_stm32_connection: true
+    connection_topic: /truck/stm32_connected
+    connection_timeout: 0.25
+    max_measured_speed: 1.0
+    goal_reached_topic: /tracking/goal_reached
+stm32_serial_bridge:
+  ros__parameters:
+    use_sim_time: false
+    port: /dev/ttyTHS1
+    baudrate: 115200
+    steering_topic: /truck/cmd_steering_angle
+    throttle_topic: /truck/cmd_throttle
+    steering_feedback_topic: /truck/steering_angle_feedback
+    vehicle_steering_topic: /vehicle/steering_angle
+    steering_feedback_deg_topic: /truck/steering_angle_feedback_deg
+    vehicle_steering_valid_topic: /vehicle/steering_angle_valid
+    steering_feedback_sign: -1.0
+    steering_feedback_offset_deg: 0.0
+    max_feedback_abs_deg: 35.0
+    steering_feedback_timeout: 0.35
+    max_steering_deg: 20.0
+    command_timeout: 0.25
+    transmit_rate: 50.0
+    reconnect_interval: 1.0
+    dry_run: true

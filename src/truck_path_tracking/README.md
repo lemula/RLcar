@@ -253,3 +253,8 @@ ros2 topic echo /tracking/safety_status --field data
 
 
 193 项测试及隔离服务联调通过。详情见工作区 `.migration/SOFTWARE_ESTOP_20261028.md`。
+
+
+## Localization last-true timeout (2026-11-10)
+
+Safety, Pure Pursuit and PID now require a true localization flag within `localization_valid_timeout: 0.25` seconds. False messages do not refresh the deadline or immediately discard an otherwise valid pose. Startup still requires a true; expiry stops, and recovery never automatically enables safety. Odometry validity/freshness, command, feedback, firmware, connection and emergency gates remain independent. See `/home/orin24/RLcar/LOCALIZATION_TRUE_TIMEOUT_20261110.md`.

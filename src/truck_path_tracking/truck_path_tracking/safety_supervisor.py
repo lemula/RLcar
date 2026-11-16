@@ -39,8 +39,9 @@ class SafetySupervisor(Node):
         self.declare_parameter("expected_frame_id", "mocap_world")
         self.declare_parameter("command_timeout", 0.25)
         self.declare_parameter("pose_timeout", 0.30)
+        self.declare_parameter("localization_valid_timeout", 0.25)
         self.declare_parameter("max_steering_angle", 0.45)
-        self.declare_parameter("max_speed", 0.25)
+        self.declare_parameter("max_speed", 0.55)
         self.declare_parameter("max_acceleration", 0.30)
         self.declare_parameter("max_deceleration", 0.80)
         self.declare_parameter("max_steering_rate", 0.40)
@@ -82,6 +83,8 @@ class SafetySupervisor(Node):
             self.get_parameter("command_timeout").value
         )
         self.pose_timeout = float(self.get_parameter("pose_timeout").value)
+        self.localization_valid_timeout = float(
+            self.get_parameter("localization_valid_timeout").value)
         self.max_steer = float(
             self.get_parameter("max_steering_angle").value
         )
@@ -108,7 +111,8 @@ class SafetySupervisor(Node):
         self.max_measured_speed=float(self.get_parameter('max_measured_speed').value)
         if not all(math.isfinite(v) and v > 0 for v in (
                 self.emergency_timeout,self.feedback_timeout,self.max_feedback_abs,
-                self.firmware_timeout,self.connection_timeout,self.command_timeout,self.pose_timeout)):
+                self.firmware_timeout,self.connection_timeout,self.command_timeout,self.pose_timeout,
+                self.localization_valid_timeout)):
             raise ValueError('safety timeouts and feedback bounds must be positive')
         if not math.isfinite(self.max_measured_speed) or self.max_measured_speed < 0:
             raise ValueError('invalid measured-speed bound')
@@ -175,6 +179,7 @@ class SafetySupervisor(Node):
         self.last_speed_time = None
         self.last_valid_time = None
         self.last_localization_time = None
+        self.last_localization_true_time = None
         self.localization_valid = False
         self.last_pose_time = None
         self.last_emergency_time = None
@@ -200,10 +205,17 @@ class SafetySupervisor(Node):
         self.last_valid_time = self.get_clock().now()
 
     def localization_callback(self, message: Bool) -> None:
+        now = self.get_clock().now()
+        # A late true must not hide an outage when it runs before the timer.
+        if (self.require_localization_valid and self.enabled
+                and self.last_localization_true_time is not None):
+            age = (now - self.last_localization_true_time).nanoseconds * 1.0e-9
+            if not 0 <= age <= self.localization_valid_timeout:
+                self.trip('localization valid-state timeout')
         self.localization_valid = bool(message.data)
-        self.last_localization_time = self.get_clock().now()
-        if not self.localization_valid:
-            self.trip('localization is invalid')
+        self.last_localization_time = now
+        if self.localization_valid:
+            self.last_localization_true_time = now
 
     def odom_callback(self, message: Odometry) -> None:
         now = self.get_clock().now()
@@ -329,6 +341,10 @@ class SafetySupervisor(Node):
             feedback_valid=self.feedback_valid,feedback_angle_rad=self.feedback_angle,
             firmware_id=self.firmware_id,connected=self.connected,
             measured_speed_mps=self.measured_speed,
+            localization_valid=self.localization_valid,
+            localization_true_age_s=(None if self.last_localization_true_time is None else
+                (self.get_clock().now()-self.last_localization_true_time).nanoseconds*1e-9),
+            localization_valid_timeout_s=self.localization_valid_timeout,
             last_automatic_stop=self.last_automatic_stop),allow_nan=False)))
 
     def state_is_fresh(self) -> tuple[bool, str]:
@@ -347,8 +363,13 @@ class SafetySupervisor(Node):
                 self.desired_steer, self.desired_speed)):
             return False, "non-finite tracking command"
         if self.require_localization_valid:
-            if not self.localization_valid or self.last_localization_time is None:
-                return False, "localization is invalid"
+            if self.last_localization_true_time is None:
+                return False, "no valid localization received"
+            true_age = (now - self.last_localization_true_time).nanoseconds * 1.0e-9
+            if not 0 <= true_age <= self.localization_valid_timeout:
+                return False, "localization valid-state timeout"
+            if self.last_localization_time is None:
+                return False, "no localization status received"
             age = (now - self.last_localization_time).nanoseconds * 1.0e-9
             if not 0 <= age <= self.pose_timeout:
                 return False, "localization validity timeout"

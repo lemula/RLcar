@@ -1,0 +1,3 @@
+# Optional for compensation_enabled=true. Select a Jetson/Python-compatible CPU or CUDA wheel.
+# The default compensation-disabled preview does not import torch.
+torch>=2.0

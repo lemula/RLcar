@@ -4,7 +4,7 @@
 mocap_pose_adapter:
   ros__parameters:
     use_sim_time: false
-    server_ip: 192.168.2.5
+    server_ip: 192.168.31.41
     server_port: 6868
     rigid_body_id: -1
     rigid_body_name: 'truck'

@@ -55,6 +55,7 @@ class PurePursuitController(Node):
         self.declare_parameter("goal_tolerance", 0.50)
         self.declare_parameter("goal_slowdown_distance", 3.00)
         self.declare_parameter("pose_timeout", 0.30)
+        self.declare_parameter("localization_valid_timeout", 0.25)
         self.declare_parameter("max_cross_track_error", 1.00)
         self.declare_parameter("control_rate", 30.0)
         self.declare_parameter("search_back_segments", 5)
@@ -109,6 +110,8 @@ class PurePursuitController(Node):
             self.get_parameter("goal_slowdown_distance").value
         )
         self.pose_timeout = float(self.get_parameter("pose_timeout").value)
+        self.localization_valid_timeout = float(
+            self.get_parameter("localization_valid_timeout").value)
         self.max_cte = float(
             self.get_parameter("max_cross_track_error").value
         )
@@ -133,6 +136,7 @@ class PurePursuitController(Node):
         self.end_overshoot = float(self.get_parameter("end_overshoot_tolerance").value)
         if not all(math.isfinite(v) and v > 0 for v in (
                 self.wheelbase, self.max_steer, self.pose_timeout, self.max_cte,
+                self.localization_valid_timeout,
                 self.min_lookahead, self.max_lookahead, self.goal_tolerance)):
             raise ValueError('geometry, limits and timeouts must be finite and positive')
         if (not all(math.isfinite(v) and v >= 0 for v in (
@@ -149,6 +153,7 @@ class PurePursuitController(Node):
         self.pose_fault = 'waiting for odometry'
         self.localization_valid = False
         self.last_localization_time = None
+        self.last_localization_true_time = None
         self.safety_enabled = False
         self.last_safety_time = None
         self.reason = 'waiting for inputs'
@@ -245,6 +250,7 @@ class PurePursuitController(Node):
         self.goal_reached, self.stop_reason = False, None
         self.current_odom = self.last_pose_receive_time = self.last_stamp_ns = None
         self.localization_valid, self.last_localization_time = False, None
+        self.last_localization_true_time = None
         self.pose_fault = 'waiting for fresh state after reload'
         self.goal_reached_pub.publish(Bool(data=False))
         self.publish_reference_path()
@@ -309,10 +315,8 @@ class PurePursuitController(Node):
     def localization_callback(self, message):
         self.localization_valid = bool(message.data)
         self.last_localization_time = self.get_clock().now()
-        if self.require_localization and not self.localization_valid:
-            self.current_odom = self.last_pose_receive_time = None
-            self.pose_fault = 'localization invalid'
-            self.publish_zero(False)
+        if self.localization_valid:
+            self.last_localization_true_time = self.last_localization_time
 
     def safety_callback(self, message):
         enabled = bool(message.data)
@@ -329,6 +333,10 @@ class PurePursuitController(Node):
             origin_fault=self.session.fault,
             local_origin=None if self.session.origin is None else self.session.origin.as_dict(),
             desired_steering_rad=self.desired_steering,desired_run_speed=self.desired_run_speed,
+            localization_valid=self.localization_valid,
+            localization_true_age_s=(None if self.last_localization_true_time is None else
+                (self.get_clock().now()-self.last_localization_true_time).nanoseconds*1e-9),
+            localization_valid_timeout_s=self.localization_valid_timeout,
         ),allow_nan=False)))
 
     def closest_projection(self, x: float, y: float):
@@ -430,9 +438,15 @@ class PurePursuitController(Node):
             age = (self.get_clock().now().nanoseconds-self.last_stamp_ns)*1e-9
             if not -0.05 <= age <= self.pose_timeout:
                 reason = 'odometry source timestamp timeout'
-        if reason is None and self.require_localization and (
-                not self.localization_valid or not self._fresh(self.last_localization_time)):
-            reason = 'localization invalid or stale'
+        if reason is None and self.require_localization:
+            if self.last_localization_true_time is None:
+                reason = 'no valid localization received'
+            else:
+                true_age = (self.get_clock().now()-self.last_localization_true_time).nanoseconds*1e-9
+                if not 0 <= true_age <= self.localization_valid_timeout:
+                    reason = 'localization valid-state timeout'
+            if reason is None and not self._fresh(self.last_localization_time):
+                reason = 'localization status timeout'
         if reason is None and self.require_safety and not self._fresh(self.last_safety_time):
             reason = 'safety heartbeat timeout'
         if reason:
