@@ -7,6 +7,8 @@ import time
 from ament_index_python.packages import get_package_share_directory
 from nav_msgs.msg import Odometry, Path
 from geometry_msgs.msg import PoseStamped
+from state_receive.pipeline_diagnostics import attach_trace, close_trace, trace_event
+
 import rclpy
 from rclpy.node import Node
 from rclpy._rclpy_pybind11 import RCLError
@@ -121,6 +123,7 @@ class PidTrackingNode(Node):
         self.last_control_time = None
         self.reason = 'waiting for fresh localization'
         self.create_timer(self.period, self.control_loop)
+        attach_trace(self)
         self.create_timer(0.5, self.publish_status)
         self.publish_reference()
         self.goal_pub.publish(Bool(data=False))
@@ -129,6 +132,9 @@ class PidTrackingNode(Node):
             f'output_enabled={self.output_enabled}; no longitudinal PID.')
 
     def odom_callback(self, message):
+        trace_event(self, 'odom_callback',
+                    stamp_ns=message.header.stamp.sec*10**9+message.header.stamp.nanosec,
+                    frame=message.header.frame_id, child=message.child_frame_id)
         pose = message.pose.pose
         q = pose.orientation
         values = (pose.position.x, pose.position.y, q.x, q.y, q.z, q.w)
@@ -151,6 +157,7 @@ class PidTrackingNode(Node):
         if reason is None and norm < 1e-6:
             reason = 'invalid pose quaternion'
         if reason is not None:
+            trace_event(self, "odom_reject", reason=reason, stamp_ns=stamp_ns)
             self.pose_fault = reason
             self.current_pose = None
             return
@@ -160,6 +167,7 @@ class PidTrackingNode(Node):
         self.pose_fault = None
         self.last_source_stamp = stamp_ns
         self.last_pose_time = time.monotonic()
+        trace_event(self, "odom_accept", stamp_ns=stamp_ns, age_s=age)
 
     def origin_callback(self, message):
         try:
@@ -186,6 +194,7 @@ class PidTrackingNode(Node):
             self.publish_zero()
 
     def valid_callback(self, message):
+        trace_event(self, "localization_callback", valid=bool(message.data))
         self.localization_valid = bool(message.data)
         self.last_valid_time = time.monotonic()
         if self.localization_valid:
@@ -221,12 +230,15 @@ class PidTrackingNode(Node):
         return True, 'ready'
 
     def publish_zero(self):
+        trace_event(self, 'control_zero', reason=getattr(self, 'reason', None),
+                    pose_fault=getattr(self, 'pose_fault', None))
         if rclpy.ok():
             self.steering_pub.publish(Float32(data=0.0))
             self.speed_pub.publish(Float32(data=0.0))
             self.valid_pub.publish(Bool(data=False))
 
     def control_loop(self):
+        trace_event(self, "control_callback")
         now = time.monotonic()
         dt = self.period if self.last_control_time is None else now - self.last_control_time
         self.last_control_time = now
@@ -368,6 +380,7 @@ def main(args=None):
                 if rclpy.ok():
                     raise
             finally:
+                close_trace(node)
                 node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

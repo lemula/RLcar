@@ -40,8 +40,9 @@ fixed_throttle -> /truck/cmd_throttle -------------------+-> /delay/actuation/* 
 - 缓存未暖机时状态无效；时延增加而重复选中同一帧时，不重复发布旧帧为新数据。
 - 延迟 PID 使用显式 `max_pose_age` 允许预算，并启用 `allow_state_hold`；原时间戳仍有上限，延迟器有效性心跳仍受原 `pose_timeout` 约束。
 - 原安全监督仍看未加人工时延的原始定位及有效性；实际来源断流检查没有扩展为“实验时延”。
-- 急停、目标到达、原定位无效、控制器无效、安全监督禁用、零/非法油门都不经过时延，立即清空控制缓存并输出零。
-- 初次运行及每次停止恢复后，要收到全新的转向/油门输入并重新暖机；不重放本节点旧会话内的转向。
+- 急停、目标到达、控制器无效、安全监督禁用、零/非法油门立即清空控制缓存并输出零。
+- 原定位短暂失效时立即输出零并暂停状态/转向缓存；在 `input_timeout`（默认 0.25 s）内恢复后，收到新原始状态和控制输入即可继续。失效超过该时限或恢复后没有新状态时清空缓存。
+- 初次运行及需要清缓存的停止恢复后，重新暖机；过期的延迟转向命令不重放。
 - 串口仍由唯一的原串口桥持有；集成入口给桥设置独立的 `execution_timeout`（默认 0.25 s）检测中继中断。
 
 这些是软件退出策略，不构成机械刹车或独立硬件急停。实际停车距离和 ROS 调度延迟仍需实测。
@@ -116,3 +117,88 @@ delay_world.yaml 为零步世界模式；delay_4_8_world.yaml 为4～8步世界�
 仅裸运行 relay、不加载 profile 时，类默认仍兼容原始世界输入。
 原控制时延、停机旁路及固定油门 0.15 不变。所有组合默认保持预览、
 串口关闭；本文命令不使能车辆运动。
+
+## Pure Pursuit + delay (2026-11-16)
+
+`pure_pursuit_delay.launch.py` integrates local-frame Pure Pursuit, the receiver,
+live safety supervisor, fixed throttle, two delay channels and one optional
+STM32 bridge. Raw `/vehicle/odometry` and raw localization validity remain the
+safety inputs. The controller reads delayed local odometry and the serial
+bridge reads delayed post-safety steering. With `delay_throttle: false`,
+throttle is not intentionally delayed, but the bridge and recorder receive it
+through the relay safety gate. Both
+steering and throttle go to zero during invalid localization or buffer warmup.
+With `delay_throttle: true`, the relay delays both steering and throttle.
+The launch checks topic wiring and retains the ADC feedback, firmware,
+connection and localization gates.
+This launch allows tracking without a fresh /truck/emergency_stop heartbeat.
+It still honors an asserted external stop and starts with the software
+emergency stop latched.
+
+The delay period is 0.05 s. With `delay_4_8.yaml`, each channel requests a
+random 4-8 steps (0.20-0.40 s). The controller runs at 20 Hz and accepts the
+original delayed timestamp within the relay's bounded age plus two periods
+when each message arrives. The pure pursuit delay launch disables the
+cached-pose age check in the control loop. The relay immediately zeros both outputs on invalid localization while
+retaining delay history for at most `input_timeout` (default 0.25 s). It
+requires a fresh source state after recovery. Longer loss and other safety
+faults clear the buffers. Delayed commands beyond the bounded age budget are
+discarded, and the serial bridge zeros both outputs on stale input.
+For the first live run, use `delay_1_2.yaml` (0.05-0.10 s per channel) before
+trying the larger 4-8 step profile.
+Its steering limit is capped to the minimum of controller, safety and STM32
+bridge limits; currently the bridge limit is 20 degrees. This is a software
+bound, not a calibrated actual wheel angle.
+
+Preview only (no active serial, tracking starts disabled):
+
+```bash
+cd /home/orin24/RLcar
+source ./setup_env.sh
+ros2 launch vehicle_delay pure_pursuit_delay.launch.py \
+  delay_params_file:=/home/orin24/RLcar/src/vehicle_delay/config/delay_4_8.yaml \
+  record_experiment:=false
+```
+
+For a real run, the operator must separately verify the mocap stream, local
+origin and path start, ADC steering feedback, firmware ID, serial ownership
+and available stopping distance.
+The bridge defaults to closed and the controller output defaults to off.
+Opening both requires explicit launch arguments; the safety supervisor still
+starts with its software emergency stop latched and requires a separate reset
+and enable service call. Do not run the separate receiver, Pure Pursuit launch
+or another serial bridge at the same time.
+
+
+## Four-value delay argument (2026-11-17)
+
+The delay order follows py_car: `ho1,ho2,hi1,hi2` = state lower/upper,
+control lower/upper, in sample steps. At 0.05 s per step, `8,9,8,9` means
+0.40-0.45 s per channel. The name near-zero-delay does not imply a small delay.
+
+Exact py_car-style CLI, model preview with serial closed:
+
+```bash
+source /home/orin24/RLcar/setup_env.sh
+ros2 run sac_residual_tracking pure_pursuit_sac_test \
+  --near-zero-delay 8,9,8,9 \
+  compensation_enabled:=true output_enabled:=false \
+  start_serial_bridge:=false record_experiment:=false
+```
+
+Equivalent ROS launch syntax:
+
+```bash
+ros2 launch sac_residual_tracking pure_pursuit_sac_delay.launch.py \
+  near_zero_delay:=8,9,8,9 compensation_enabled:=true
+```
+
+`vehicle_delay` delay.launch.py, pid_tracking_delay.launch.py and
+pure_pursuit_delay.launch.py also accept `near_zero_delay:=8,9,8,9`.
+If omitted, the existing YAML bounds are used. If supplied, only four bounds
+are overridden; period, wiring, seeds and safety budgets stay as configured.
+A resolved `/tmp/rlcar_delay_*.yaml` snapshot feeds the relay, controller age
+budget and recorder, so the experiment saves effective bounds rather than
+only the original profile. Keep snapshots for experiment provenance.
+Invalid tuple length, nonintegers, negative/reversed bounds, or upper bounds
+above 2000 are rejected before controller startup.

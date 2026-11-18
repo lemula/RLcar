@@ -22,7 +22,7 @@ tracking_safety_supervisor:
     require_emergency_topic: true
     command_timeout: 0.25
     pose_timeout: 0.25
-    max_steering_angle: 0.17453292519943295
+    max_steering_angle: 0.3490658503988659
     max_speed: 0.25
     max_acceleration: 0.3
     max_deceleration: 0.8
@@ -30,6 +30,7 @@ tracking_safety_supervisor:
     publish_rate: 50.0
     require_localization_valid: true
     localization_valid_topic: /vehicle/localization_valid
+    localization_valid_timeout: 0.25
     expected_frame_id: mocap_world
     emergency_timeout: 0.25
     require_steering_feedback: true
@@ -60,7 +61,7 @@ stm32_serial_bridge:
     steering_feedback_offset_deg: 0.0
     max_feedback_abs_deg: 35.0
     steering_feedback_timeout: 0.35
-    max_steering_deg: 10.0
+    max_steering_deg: 20.0
     command_timeout: 0.25
     transmit_rate: 50.0
     reconnect_interval: 1.0
@@ -69,18 +70,18 @@ sac_tracking_controller:
   ros__parameters:
     use_sim_time: false
     path_file: /home/orin24/RLcar/src/truck_path_tracking/path/lane_change_local.yaml
-    preview_distance: 0.3
+    preview_distance: 0.5
     wheelbase: 0.51
-    steer_limit_deg: 10.0
-    kp_yaw: 0.8
+    steer_limit_deg: 20.0
+    kp_yaw: 0.5
     ki_yaw: 0.0
     kd_yaw: 0.0
-    kp_preview: 30.0
+    kp_preview: 20.0
     ki_preview: 0.0
     kd_preview: 0.0
     kff_curvature: 0.0
     integral_limit: 8.0
-    max_preview_error: 0.3
+    max_preview_error: 0.4
     max_heading_error_deg: 45.0
     goal_tolerance: 0.15
     search_ahead_segments: 120
@@ -88,6 +89,7 @@ sac_tracking_controller:
     matching_heading_weight: 0.5
     control_rate: 20.0
     pose_timeout: 0.25
+    localization_valid_timeout: 0.25
     max_control_interval: 0.25
     motion_gate_speed_mps: 0.15
     steering_sign: -1.0
@@ -103,8 +105,8 @@ sac_tracking_controller:
     controller_valid_topic: /tracking/controller_valid
     safety_enabled_topic: /tracking/safety_enabled
     compensation_enabled: false
-    checkpoint_path: ''
-    training_config_path: ''
+    model_backend: tensorrt
+    model_dir: ''
     residual_limit_deg: 2.0
     residual_step_limit_deg: 0.1
     applied_command_topic: /truck/cmd_steering_angle

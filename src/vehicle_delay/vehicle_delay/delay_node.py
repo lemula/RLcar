@@ -44,6 +44,7 @@ class VehicleDelayNode(Node):
         self.period = float(p['sample_period'])
         self.timeout = float(p['input_timeout'])
         self.max_state_age = self.timeout + p['state_upper_steps'] * self.period
+        self.max_command_age = self.timeout + p['control_upper_steps'] * self.period
         qos = QoSProfile(depth=1)
         self.odom_pub = self.create_publisher(Odometry,p['state_output_topic'],qos)
         self.speed_pub = self.create_publisher(Float32,p['speed_output_topic'],qos)
@@ -73,6 +74,10 @@ class VehicleDelayNode(Node):
         self.latest_steering = self.latest_throttle = None
         self.steering_time = self.throttle_time = None
         self.last_tick = None
+        self.localization_invalid_since = None
+        self.localization_history_cleared = False
+        self.awaiting_fresh_state = False
+        self.localization_recovered_at = None
         self.state_reason = 'waiting for source state'
         self.command_reason = 'waiting for permitted commands'
         self.create_timer(self.period,self.tick)
@@ -89,12 +94,17 @@ class VehicleDelayNode(Node):
 
     def stop_commands(self,reason):
         self.command.stop()
+        self.pause_commands(reason)
+
+    def pause_commands(self,reason):
         self.latest_steering = self.latest_throttle = None
         self.steering_time = self.throttle_time = None
         self.command_reason = reason
         self.output_pair(0.0,0.0)
 
     def invalidate_state(self,reason):
+        if self.localization_invalid_since is not None:
+            self.localization_history_cleared = True
         self.state_line.reset()
         self.latest_state = None
         self.last_state_receive = None
@@ -107,6 +117,8 @@ class VehicleDelayNode(Node):
         self.stop_commands(reason)
 
     def state_callback(self,message):
+        if self.localization_invalid_since is not None and not self.flags['localization']:
+            return
         q = message.pose.pose.orientation
         pos = message.pose.pose.position
         values = (pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,
@@ -137,7 +149,32 @@ class VehicleDelayNode(Node):
                 self.stop_commands(f'{name} disabled/invalid')
 
     def localization_callback(self,message):
-        self.set_flag('localization',message)
+        now = time.monotonic()
+        valid = bool(message.data)
+        self.flags['localization'] = valid
+        self.flag_times['localization'] = now
+        if not valid:
+            if self.localization_invalid_since is None:
+                self.localization_invalid_since = now
+                self.localization_history_cleared = False
+            self.latest_state = None
+            self.last_state_receive = None
+            self.state_selected = None
+            self.state_ready = False
+            self.state_reason = 'raw localization invalid: delay history paused'
+            self.state_valid_pub.publish(Bool(data=False))
+            self.pause_commands('raw localization invalid: delay history paused')
+            return
+        if self.localization_invalid_since is not None:
+            if now-self.localization_invalid_since > self.timeout:
+                if not self.localization_history_cleared:
+                    self.invalidate_state('raw localization invalid beyond input timeout')
+                self.awaiting_fresh_state = False
+            elif not self.localization_history_cleared:
+                self.awaiting_fresh_state = True
+                self.localization_recovered_at = now
+            self.localization_invalid_since = None
+            self.localization_history_cleared = False
 
     def controller_callback(self,message):
         self.set_flag('controller',message)
@@ -187,6 +224,24 @@ class VehicleDelayNode(Node):
         if not 0 < gap <= self.params['max_timer_gap']:
             self.invalidate_state('delay timer gap')
             return
+        if self.localization_invalid_since is not None and not self.flags['localization']:
+            if now-self.localization_invalid_since > self.timeout:
+                if not self.localization_history_cleared:
+                    self.invalidate_state('raw localization invalid beyond input timeout')
+            else:
+                self.state_valid_pub.publish(Bool(data=False))
+            self.pause_commands('raw localization invalid: delay history paused')
+            return
+        if self.awaiting_fresh_state:
+            if not self.state_source_fresh(now):
+                if now-self.localization_recovered_at > self.timeout:
+                    self.invalidate_state('no fresh state after localization recovered')
+                    self.awaiting_fresh_state = False
+                else:
+                    self.state_valid_pub.publish(Bool(data=False))
+                    self.pause_commands('waiting for fresh state after localization recovered')
+                return
+            self.awaiting_fresh_state = False
         if not self.state_source_fresh(now):
             self.invalidate_state('raw state/validity receive timeout')
             return
@@ -224,6 +279,10 @@ class VehicleDelayNode(Node):
             return
         steering,throttle = self.command.step(
             self.latest_steering,self.latest_throttle,now,True)
+        if (self.command.selected is not None
+                and now-self.command.selected.captured_at > self.max_command_age):
+            self.stop_commands('selected delayed command exceeds age budget')
+            return
         self.command_reason = 'delayed command ready' if self.command.ready else 'command buffer warming up'
         self.output_pair(steering,throttle)
 
@@ -240,6 +299,7 @@ class VehicleDelayNode(Node):
             'state_source_to_release_age_s':None if self.state_selected is None else now-self.state_selected.captured_at,
             'control_buffer_age_s':None if self.command.selected is None else now-self.command.selected.captured_at,
             'max_delayed_state_age_s':self.max_state_age,
+            'max_delayed_command_age_s':self.max_command_age,
             'delay_throttle':self.command.delay_throttle,
             'flags':self.flags,'emergency_stop':self.emergency_stop,'goal_reached':self.goal_reached,
         },allow_nan=False)))

@@ -3,6 +3,8 @@
 import json
 import math
 
+from state_receive.pipeline_diagnostics import attach_trace, close_trace, trace_event
+
 import rclpy
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -184,6 +186,7 @@ class SafetySupervisor(Node):
         self.last_pose_time = None
         self.last_emergency_time = None
         self.software_estop_pub.publish(Bool(data=True))
+        attach_trace(self)
         self.create_timer(self.period, self.timer_callback)
         self.create_timer(0.2,self.publish_status)
 
@@ -205,6 +208,7 @@ class SafetySupervisor(Node):
         self.last_valid_time = self.get_clock().now()
 
     def localization_callback(self, message: Bool) -> None:
+        trace_event(self, "localization_callback", valid=bool(message.data))
         now = self.get_clock().now()
         # A late true must not hide an outage when it runs before the timer.
         if (self.require_localization_valid and self.enabled
@@ -218,6 +222,9 @@ class SafetySupervisor(Node):
             self.last_localization_true_time = now
 
     def odom_callback(self, message: Odometry) -> None:
+        trace_event(self, 'odom_callback',
+                    stamp_ns=message.header.stamp.sec*10**9+message.header.stamp.nanosec,
+                    frame=message.header.frame_id, child=message.child_frame_id)
         now = self.get_clock().now()
         stamp_ns = message.header.stamp.sec * 10**9 + message.header.stamp.nanosec
         age = (now.nanoseconds - stamp_ns) * 1.0e-9
@@ -234,10 +241,23 @@ class SafetySupervisor(Node):
                 or not -0.05 <= age <= self.pose_timeout
                 or not all(math.isfinite(v) for v in values)
                 or not math.isfinite(norm) or norm < 1e-6):
+            failures = []
+            if message.header.frame_id != self.expected_frame:
+                failures.append('frame mismatch')
+            if message.child_frame_id != 'rear_axle':
+                failures.append('child frame mismatch')
+            if not -0.05 <= age <= self.pose_timeout:
+                failures.append('stale/future timestamp')
+            if not all(math.isfinite(v) for v in values):
+                failures.append('non-finite values')
+            if not math.isfinite(norm) or norm < 1e-6:
+                failures.append('invalid quaternion')
+            trace_event(self, 'odom_reject', reasons=failures, stamp_ns=stamp_ns)
             self.last_pose_time = None
             self.trip('invalid vehicle odometry frame/timestamp/values')
             return
         self.last_pose_time = now
+        trace_event(self, "odom_accept", stamp_ns=stamp_ns, age_s=age)
         self.measured_speed=math.hypot(float(message.twist.twist.linear.x),float(message.twist.twist.linear.y))
         if self.max_measured_speed and self.measured_speed > self.max_measured_speed:
             self.trip('measured vehicle speed exceeds limit')
@@ -274,6 +294,7 @@ class SafetySupervisor(Node):
         # Preserve the first automatic cause while active, before downstream
         # disabled-controller conditions can replace the current status reason.
         if self.enabled:
+            trace_event(self, "safety_trip", important=True, reason=reason)
             self.last_automatic_stop = dict(
                 reason=reason, ros_time_ns=self.get_clock().now().nanoseconds,
                 measured_speed_mps=self.measured_speed,
@@ -434,6 +455,7 @@ class SafetySupervisor(Node):
         return current + clamp(desired - current, -maximum_step, maximum_step)
 
     def timer_callback(self) -> None:
+        trace_event(self, "safety_timer_callback")
         self.software_estop_pub.publish(Bool(data=self.software_emergency_stop))
         ready, reason = self.state_is_fresh()
         if not self.enabled or not ready:
@@ -487,5 +509,6 @@ def main(args=None) -> None:
             except RCLError:
                 if rclpy.ok():raise
             finally:
+                close_trace(node)
                 node.destroy_node()
         rclpy.try_shutdown()

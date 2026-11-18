@@ -7,6 +7,7 @@ import pytest
 import rclpy
 from std_msgs.msg import Bool, Float32
 from std_srvs.srv import Trigger
+from sac_residual_tracking.history_target.observations import ObservationHistory
 from sac_residual_tracking.node import SacTrackingNode
 
 
@@ -16,6 +17,15 @@ class Sink:
 
 
 class Policy:
+    def __init__(self): self.history = ObservationHistory(24)
+    def reset(self): self.history.reset()
+    def observe(self, heading, preview, curvature, sent_command_rad,
+                previous_residual_rad, speed, yaw_rate, base_command_rad):
+        return self.history.step(
+            heading_error_rad=heading, preview_error_m=preview,
+            reference_curvature_per_m=curvature, sent_control_rad=sent_command_rad,
+            previous_residual_rad=previous_residual_rad, speed_mps=speed,
+            yaw_rate_radps=yaw_rate, base_command_rad=base_command_rad)
     def act(self, obs): return 2.
 
 
@@ -66,7 +76,7 @@ def test_residual_added_before_single_sign_adapter(node):
     node.control_loop()
     assert node.last_fused_deg == pytest.approx(node.last_base_deg+.1)
     assert node.steering_pub.values[-1].data == pytest.approx(-math.radians(node.last_fused_deg))
-    assert node.last_observation.shape == (56,)
+    assert node.last_observation.shape == (264,)
     assert node.speed_pub.values[-1].data == pytest.approx(.15)
 
 
@@ -107,10 +117,10 @@ def test_software_disable_and_path_reload_reset_history(node):
     enable_fake(node); feed(node); node.control_loop()
     assert node.residual_state.residual > 0
     node.safety_callback(Bool(data=True))
-    assert not node.residual_state.history
+    assert not node.policy.history.history
     node.control_loop()
     node.safety_callback(Bool(data=False))
-    assert not node.residual_state.history
+    assert not node.policy.history.history
     response = node.reload_path(Trigger.Request(), Trigger.Response())
     assert response.success and node.command_time is None
 
@@ -137,4 +147,5 @@ def test_model_status_distinguishes_disabled_from_unavailable(node):
     node.publish_status()
     status = json.loads(node.rl_status_pub.values[-1].data)
     assert not status['compensation_enabled'] and not status['model_loaded']
-    assert len(status['feature_order']) == 7 and status['observation_dim'] == 56
+    assert len(status['feature_order']) == 11 and status['observation_dim'] == 264
+    assert status['model_backend'] == 'tensorrt'

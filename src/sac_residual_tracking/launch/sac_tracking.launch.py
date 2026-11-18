@@ -31,8 +31,8 @@ def generate_launch_description():
         'serial_steering_topic': '__from_config__', 'serial_throttle_topic': '__from_config__',
         'serial_command_timeout': '__from_config__',
         'fixed_throttle': '__from_config__', 'preview_distance': '__from_config__',
-        'compensation_enabled': '__from_config__', 'checkpoint_path': '__from_config__',
-        'training_config_path': '__from_config__',
+        'compensation_enabled': '__from_config__',
+        'model_dir': '__from_config__', 'model_backend': '__from_config__',
         'mocap_ip': '__from_config__', 'rigid_body_id': '__from_config__',
         'rigid_body_name': '__from_config__', 'start_state_receive': 'true',
         'start_fixed_throttle': 'true', 'start_serial_bridge': 'false',
@@ -48,7 +48,8 @@ def generate_launch_description():
                            ('preview_distance', float), ('odom_topic', str),
                            ('localization_valid_topic', str), ('max_pose_age', float),
                            ('allow_state_hold', bool), ('compensation_enabled', bool),
-                           ('checkpoint_path', str), ('training_config_path', str)]:
+                           ('model_dir', str),
+                           ('model_backend', str)]:
             resolved = args[name].perform(context)
             if resolved != '__from_config__':
                 pid_overrides[name] = ParameterValue(args[name], value_type=kind)
@@ -93,6 +94,10 @@ def generate_launch_description():
                             condition=IfCondition(args['start_state_receive'])),
             Node(package='sac_residual_tracking', executable='sac_tracker',
                  name='sac_tracking_controller', parameters=[args['params_file'], pid_overrides],
+                 additional_env={'PYTHONPATH':
+                     '/home/orin24/RLcar/.deps/history_target/gpu' + os.pathsep +
+                     '/home/orin24/RLcar/.deps/history_target/onnx' +
+                     os.pathsep + os.environ.get('PYTHONPATH', '')},
                  remappings=[('/pid_tracking/reload_path', '/sac_tracking/reload_path')],
                  output='screen'),
             Node(package='truck_path_tracking', executable='safety_supervisor',

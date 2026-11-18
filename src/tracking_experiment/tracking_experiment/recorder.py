@@ -116,11 +116,35 @@ class ExperimentRecorder(Node):
             'mocap': '/mocap/status',
         }.items():
             self.subscribe(String, topic, key)
+        # Preserve transient reasons and per-node trace paths in each experiment.
+        self.subscriptions_owned.append(self.create_subscription(
+            String, '/diagnostics/pipeline_events', self.pipeline_event, 100))
+        self.subscriptions_owned.append(self.create_subscription(
+            String, '/diagnostics/pipeline_status', self.pipeline_status, 20))
+        self.pipeline_paths = {}
         self.create_timer(1./self.settings['sample_rate'], self.sample)
         self.create_service(Trigger, '/tracking_experiment/export', self.export_service)
         self.event('recorder_started', {'directory': str(self.directory)})
         self.sample()
         self.get_logger().info('CSV and plots: '+str(self.directory))
+
+    def pipeline_event(self, message):
+        try:
+            value = json.loads(message.data)
+            if isinstance(value, dict):
+                self.event('pipeline_event', value)
+        except (ValueError, TypeError):
+            pass
+
+    def pipeline_status(self, message):
+        try:
+            value = json.loads(message.data)
+            key = (value['component'], value['pid'])
+            if self.pipeline_paths.get(key) != value['path']:
+                self.pipeline_paths[key] = value['path']
+                self.event('pipeline_trace', value)
+        except (ValueError, TypeError, KeyError):
+            pass
 
     def subscribe(self, cls, topic, key, qos=20):
         self.subscriptions_owned.append(self.create_subscription(

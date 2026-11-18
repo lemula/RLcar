@@ -1,0 +1,31 @@
+# First live delay step: 0.05-0.10 s per channel at 20 Hz.
+vehicle_delay:
+  ros__parameters:
+    sample_period: 0.05
+    state_lower_steps: 1
+    state_upper_steps: 2
+    control_lower_steps: 1
+    control_upper_steps: 2
+    state_update_steps: 1
+    control_update_steps: 1
+    state_seed_scale: 1000
+    control_seed_scale: 2000
+    delay_throttle: false
+    input_timeout: 0.25
+    max_timer_gap: 0.25
+    execution_timeout: 0.25
+    max_abs_steering_rad: 0.5235987755982988
+    state_input_topic: /vehicle/local_odometry
+    state_valid_input_topic: /vehicle/localization_valid_local
+    state_output_topic: /delay/vehicle/odometry
+    speed_output_topic: /delay/vehicle/estimated_speed
+    state_valid_output_topic: /delay/vehicle/localization_valid
+    steering_input_topic: /truck/cmd_steering_angle
+    throttle_input_topic: /truck/cmd_throttle
+    steering_output_topic: /delay/actuation/steering_angle
+    throttle_output_topic: /delay/actuation/throttle
+    controller_valid_topic: /tracking/controller_valid
+    safety_enabled_topic: /tracking/safety_enabled
+    emergency_stop_topic: /truck/emergency_stop
+    goal_reached_topic: /tracking/goal_reached
+    use_sim_time: false

@@ -1,4 +1,5 @@
 import time
+from dataclasses import replace
 
 from nav_msgs.msg import Odometry
 import pytest
@@ -88,7 +89,7 @@ def test_frozen_raw_source_invalidates_and_cancels(node):
 @pytest.mark.parametrize('callback,message',[
     ('emergency_callback',Bool(data=True)),('goal_callback',Bool(data=True)),
     ('controller_callback',Bool(data=False)),('safety_callback',Bool(data=False)),
-    ('localization_callback',Bool(data=False)),('throttle_callback',Float32(data=0.0)),
+    ('throttle_callback',Float32(data=0.0)),
 ])
 def test_stop_and_fault_signals_bypass_delay(node,callback,message):
     warm(node)
@@ -96,6 +97,71 @@ def test_stop_and_fault_signals_bypass_delay(node,callback,message):
     getattr(node,callback)(message)
     assert not node.command.ready
     assert node.steering_pub.values[-1].data == 0
+    assert node.throttle_pub.values[-1].data == 0
+
+
+def test_brief_localization_loss_pauses_outputs_without_clearing_delay_history(node):
+    warm(node,steering=0.4)
+    state_clock=node.state_line.clock
+    command_clock=node.command.line.clock
+    node.localization_callback(Bool(data=False))
+    node.tick()
+    assert not node.state_valid_pub.values[-1].data
+    assert node.steering_pub.values[-1].data == 0
+    assert node.throttle_pub.values[-1].data == 0
+    assert node.state_line.clock == state_clock
+    assert node.command.line.clock == command_clock
+    assert node.command.ready
+
+    node.localization_callback(Bool(data=True))
+    feed(node,100,steering=0.02)
+    node.tick()
+    assert node.state_valid_pub.values[-1].data
+    assert node.command.line.clock == command_clock+1
+    assert node.steering_pub.values[-1].data == pytest.approx(0.4)
+
+
+def test_recovery_rejects_commands_older_than_delay_age_budget(node):
+    warm(node,steering=0.4)
+    node.localization_callback(Bool(data=False))
+    node.localization_callback(Bool(data=True))
+    buffer=node.command.line.buffer.buffer
+    for index,sample in enumerate(buffer):
+        if sample is not None:
+            buffer[index]=replace(sample,captured_at=time.monotonic()-node.max_command_age-1.0)
+    feed(node,100,steering=0.02)
+    node.tick()
+    assert not node.command.ready
+    assert node.steering_pub.values[-1].data == 0
+    assert node.throttle_pub.values[-1].data == 0
+
+
+def test_prolonged_localization_loss_clears_old_commands(node):
+    warm(node,steering=0.4)
+    node.localization_callback(Bool(data=False))
+    node.localization_invalid_since -= node.timeout+0.01
+    node.tick()
+    assert node.state_line.clock == 0
+    assert node.command.line.clock == 0
+    assert not node.command.ready
+    assert node.throttle_pub.values[-1].data == 0
+
+    node.localization_callback(Bool(data=True))
+    start=len(node.steering_pub.values)
+    warm(node,steering=0.02)
+    assert all(abs(v.data) < 0.021 for v in node.steering_pub.values[start:])
+
+
+def test_recovery_waits_for_new_state_and_then_times_out(node):
+    warm(node,steering=0.4)
+    node.localization_callback(Bool(data=False))
+    node.localization_callback(Bool(data=True))
+    node.tick()
+    assert node.command.ready
+    assert node.throttle_pub.values[-1].data == 0
+    node.localization_recovered_at -= node.timeout+0.01
+    node.tick()
+    assert not node.command.ready
     assert node.throttle_pub.values[-1].data == 0
 
 

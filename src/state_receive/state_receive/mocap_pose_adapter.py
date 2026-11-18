@@ -15,6 +15,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, Float32, String
 from tf2_ros import StaticTransformBroadcaster, TransformBroadcaster
 
+from .pipeline_diagnostics import attach_trace, close_trace, trace_event, trace_publish
 from .local_frame import LocalOrigin
 from .mocap_state import MocapConfig, MocapStateProcessor
 from .sdk import LuMoSDKClient
@@ -111,6 +112,8 @@ class MocapPoseAdapter(Node):
             self.sdk.subscriber.connect(
                 f"tcp://{value('server_ip')}:{port}")
             self.sdk.subscriber.setsockopt_string(self.sdk.zmq.SUBSCRIBE, "")
+        attach_trace(self)
+        self.diagnostic_outage = None
         self.create_timer(1.0 / receive_rate, self.receive_callback)
         self.create_timer(0.05, self.watchdog)
         self.create_timer(0.5, self.publish_status)
@@ -121,6 +124,15 @@ class MocapPoseAdapter(Node):
 
 
     def set_invalid(self, reason):
+        changed = getattr(self, 'valid', False) or getattr(self, 'reason', None) != reason
+        if getattr(self, 'diagnostic_outage', None) is None:
+            self.diagnostic_outage = dict(reason=reason, monotonic_ns=time.monotonic_ns(),
+                                         wall_time_ns=time.time_ns(),
+                                         frame_id=getattr(self, 'status', {}).get('frame_id'))
+        if changed:
+            trace_event(self, 'validity_transition', important=True, valid=False,
+                        reason=reason, root=self.diagnostic_outage,
+                        last_frame=getattr(self, 'status', {}))
         self.valid = False
         self.reason = reason
         self.valid_pub.publish(Bool(data=False))
@@ -130,9 +142,12 @@ class MocapPoseAdapter(Node):
     def receive_callback(self):
         from google.protobuf.message import DecodeError
 
+        trace_event(self, 'receive_callback')
         try:
-            frame = self.sdk.ReceiveData(1)
+            frame = self.sdk.ReceiveData(1, observer=lambda stage, **fields:
+                                         trace_event(self, stage, **fields))
         except (DecodeError, self.sdk.zmq.ZMQError) as error:
+            trace_event(self, "receive_error", important=True, reason=str(error))
             self.processor.invalidate()
             self.set_invalid(f"receive/decode error: {error}")
             return
@@ -149,11 +164,21 @@ class MocapPoseAdapter(Node):
                  "quality_grade": int(r.QualityGrade)}
                 for r in frame.rigidBodys],
         }
+        trace_event(self, 'validation_enter', frame_id=int(frame.FrameId),
+                    previous_frame_id=self.processor.last_frame_id,
+                    previous_source_timestamp=self.processor.last_source_timestamp,
+                    previous_receive_time=self.processor.last_receive_time)
         try:
             state = self.processor.process(frame, receive_time, time.time())
         except (ValueError, ArithmeticError) as error:
+            trace_event(self, "validation_reject", frame_id=int(frame.FrameId), reason=str(error))
             self.set_invalid(str(error))
             return
+        samples = self.processor.samples
+        trace_event(self, 'validation_accept', frame_id=int(frame.FrameId),
+                    source_timestamp=state.source_timestamp,
+                    velocity_ready=state.velocity_ready, sample_count=len(samples),
+                    sample_span_s=0. if not samples else samples[-1][0]-samples[0][0])
         self.last_sample_time = receive_time
         self.status["selected_id"] = state.rigid_body_id
         self.status["selected_source_timestamp"] = state.source_timestamp
@@ -171,7 +196,7 @@ class MocapPoseAdapter(Node):
         q = state.rigid_orientation
         (raw.pose.orientation.x, raw.pose.orientation.y,
          raw.pose.orientation.z, raw.pose.orientation.w) = q
-        self.raw_pose_pub.publish(raw)
+        trace_publish(self, self.raw_pose_pub, raw, "raw_pose_publish", frame_id=state.frame_id)
         if not state.velocity_ready:
             self.set_invalid("warming up rear-axle velocity estimate")
             return
@@ -190,7 +215,7 @@ class MocapPoseAdapter(Node):
         # Covariance is not measured. Large unobserved-axis variance is explicit.
         for index in (14, 21, 28):
             odom.pose.covariance[index] = 1.0e6
-        self.odom_pub.publish(odom)
+        trace_publish(self, self.odom_pub, odom, "world_odom_publish", frame_id=state.frame_id)
         if self.local_enabled:
             self.publish_local(odom, state)
         self.speed_pub.publish(Float32(data=state.longitudinal_speed))
@@ -203,9 +228,14 @@ class MocapPoseAdapter(Node):
             transform.transform.translation.z = state.position[2]
             transform.transform.rotation = odom.pose.pose.orientation
             self.tf_broadcaster.sendTransform(transform)
+        if not self.valid:
+            trace_event(self, 'validity_transition', important=True, valid=True,
+                        frame_id=state.frame_id,
+                        recovered_from=getattr(self, 'diagnostic_outage', None))
+        self.diagnostic_outage = None
         self.valid = True
         self.reason = "tracked, advancing and velocity-ready"
-        self.valid_pub.publish(Bool(data=True))
+        trace_publish(self, self.valid_pub, Bool(data=True), "world_valid_publish", frame_id=state.frame_id)
 
     def publish_local(self, odom, state):
         if self.local_origin is None:
@@ -236,10 +266,11 @@ class MocapPoseAdapter(Node):
         local.pose.pose.orientation.w = math.cos(yaw / 2)
         # Twist is already in rear_axle, so do not rotate it a second time.
         # Pose covariance uses equal/unmeasured XY and roll/pitch values here.
-        self.local_pub.publish(local)
-        self.local_valid_pub.publish(Bool(data=True))
+        trace_publish(self, self.local_pub, local, "local_odom_publish", frame_id=getattr(state, "frame_id", None))
+        trace_publish(self, self.local_valid_pub, Bool(data=True), "local_valid_publish", frame_id=getattr(state, "frame_id", None))
 
     def watchdog(self):
+        trace_event(self, "watchdog_callback")
         if self.last_sample_time is None or (
                 time.monotonic() - self.last_sample_time > self.state_timeout):
             self.processor.invalidate()
@@ -262,6 +293,7 @@ class MocapPoseAdapter(Node):
         self.status_pub.publish(String(data=json.dumps(data, allow_nan=False)))
 
     def close_receiver(self):
+        close_trace(self)
         self.sdk.subscriber.close(linger=0)
         self.sdk._context.term()
 

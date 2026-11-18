@@ -1,3 +1,6 @@
-# Optional for compensation_enabled=true. Select a Jetson/Python-compatible CPU or CUDA wheel.
-# The default compensation-disabled preview does not import torch.
-torch>=2.0
+# Jetson TensorRT GPU backend: system TensorRT 10.16.2.10 plus isolated CUDA bindings.
+cuda-bindings==13.2.0
+# Optional 11 x 24 CPU reference backend.
+onnxruntime==1.31.1
+# Optional original Actor reference/export backend; not suitable for 20 Hz CPU control.
+torch==2.9.1

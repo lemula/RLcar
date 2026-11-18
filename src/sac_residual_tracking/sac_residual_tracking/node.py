@@ -5,18 +5,20 @@ import json
 import math
 import time
 
+from ament_index_python.packages import get_package_share_directory
 import rclpy
 from rclpy._rclpy_pybind11 import RCLError
 from std_msgs.msg import Float32, Float64MultiArray, String
 
 from py_car_pid_tracking.pid_node import PidTrackingNode
-from .core import FEATURES, ResidualState
+from .core import ResidualState
+from .history_target.observations import FEATURE_NAMES as HISTORY_FEATURES
 
 
 class SacTrackingNode(PidTrackingNode):
     def __init__(self):
         super().__init__('sac_tracking_controller')
-        defaults = dict(compensation_enabled=False, checkpoint_path='', training_config_path='',
+        defaults = dict(compensation_enabled=False, model_dir='', model_backend='tensorrt',
                         residual_limit_deg=2.0, residual_step_limit_deg=0.1,
                         applied_command_topic='/truck/cmd_steering_angle',
                         command_feedback_timeout=0.25, inference_timeout_s=0.05)
@@ -24,6 +26,9 @@ class SacTrackingNode(PidTrackingNode):
             self.declare_parameter(key, val)
         v = lambda k: self.get_parameter(k).value
         self.compensation_enabled = bool(v('compensation_enabled'))
+        self.requested_model_backend = str(v('model_backend'))
+        if self.requested_model_backend not in {'tensorrt', 'onnx', 'torch'}:
+            raise ValueError('model_backend must be tensorrt, onnx or torch')
         self.residual_state = ResidualState(float(v('residual_limit_deg')),
                                              float(v('residual_step_limit_deg')))
         self.command_timeout = float(v('command_feedback_timeout'))
@@ -34,16 +39,22 @@ class SacTrackingNode(PidTrackingNode):
         self.model_error = None
         if self.compensation_enabled:
             try:
-                from .policy import SacPolicy
-                self.policy = SacPolicy(str(v('checkpoint_path')), str(v('training_config_path')), self.period)
-                if (self.residual_state.limit > self.policy.action_limit or
-                        self.residual_state.step > self.policy.step_limit):
-                    raise ValueError('deployment residual bounds exceed training bounds')
+                from pathlib import Path
+                from .history_adapter import HistoryTargetPolicy
+                model_dir = str(v('model_dir')) or str(
+                    Path(get_package_share_directory('sac_residual_tracking')) /
+                    'models' / 'history11_anchor_30k_r4')
+                self.policy = HistoryTargetPolicy(
+                    model_dir, self.period, self.tracker.settings.preview_distance,
+                    self.tracker.settings.steer_limit_deg,
+                    self.residual_state.limit, self.residual_state.step,
+                    self.requested_model_backend)
             except Exception as error:
                 self.policy = None
                 self.model_error = f'{type(error).__name__}: {error}'
                 self.get_logger().error('SAC unavailable; motion inhibited: '+self.model_error)
         self.command_deg, self.command_time = None, None
+        self.speed_mps, self.yaw_rate_radps = None, None
         self.last_tracker = self.tracker
         self.last_base_deg = self.last_fused_deg = self.last_inference_s = 0.0
         self.last_observation = None
@@ -65,14 +76,29 @@ class SacTrackingNode(PidTrackingNode):
         norm = math.hypot(q.x, q.y, q.z, q.w)
         if not math.isfinite(norm) or norm < 1e-6:
             self.current_pose, self.pose_fault = None, 'invalid SAC pose quaternion'
+            self.speed_mps, self.yaw_rate_radps = None, None
             return
         message = copy.deepcopy(message)
         q = message.pose.pose.orientation
         q.x, q.y, q.z, q.w = (x/norm for x in (q.x, q.y, q.z, q.w))
         super().odom_callback(message)
+        if self.current_pose is None:
+            self.speed_mps, self.yaw_rate_radps = None, None
+            return
+        twist = message.twist.twist
+        velocities = (float(twist.linear.x), float(twist.linear.y),
+                      float(twist.angular.z))
+        if not all(math.isfinite(value) for value in velocities):
+            self.current_pose, self.pose_fault = None, 'non-finite SAC velocity'
+            self.speed_mps, self.yaw_rate_radps = None, None
+            return
+        self.speed_mps = math.hypot(velocities[0], velocities[1])
+        self.yaw_rate_radps = velocities[2]
 
     def reset_residual(self):
         self.residual_state.reset()
+        if self.policy is not None and hasattr(self.policy, 'reset'):
+            self.policy.reset()
         self.last_observation = None
         self.last_base_deg = self.last_fused_deg = self.last_inference_s = 0.0
 
@@ -105,8 +131,12 @@ class SacTrackingNode(PidTrackingNode):
         if self.command_time is None or not 0 <= time.monotonic()-self.command_time <= self.command_timeout:
             raise ValueError('post-safety steering command missing or stale')
         error = result.error
-        observation = self.residual_state.observation(error.heading_error, error.preview_error,
-                                                       self.command_deg, error.ref_curvature)
+        if self.speed_mps is None or self.yaw_rate_radps is None:
+            raise ValueError('history-target velocity is unavailable')
+        observation = self.policy.observe(
+            error.heading_error, error.preview_error, error.ref_curvature,
+            math.radians(self.command_deg), math.radians(self.residual_state.residual),
+            self.speed_mps, self.yaw_rate_radps, result.steering_rad)
         self.last_observation = observation
         self.observation_pub.publish(Float64MultiArray(data=[float(x) for x in observation]))
         started = time.monotonic()
@@ -116,11 +146,21 @@ class SacTrackingNode(PidTrackingNode):
                 raise ValueError('non-finite SAC action')
         except Exception as error:
             self.model_error = f'{type(error).__name__}: {error}'
+            try:
+                if hasattr(self.policy, 'close'):
+                    self.policy.close()
+            except Exception as cleanup_error:
+                self.get_logger().error('SAC resource cleanup failed: '+str(cleanup_error))
             self.policy = None  # Inference failure requires restart; no silent PID fallback.
             raise ValueError('SAC inference failed: '+self.model_error) from error
         self.last_inference_s = time.monotonic()-started
         if self.last_inference_s > self.inference_timeout:
             self.model_error = 'SAC inference deadline exceeded'
+            if hasattr(self.policy, 'close'):
+                try:
+                    self.policy.close()
+                except Exception as cleanup_error:
+                    self.get_logger().error('SAC resource cleanup failed: '+str(cleanup_error))
             self.policy = None
             raise ValueError(self.model_error)
         fused = self.residual_state.fuse(self.last_base_deg, action, self.tracker.settings.steer_limit_deg)
@@ -142,14 +182,25 @@ class SacTrackingNode(PidTrackingNode):
             compensation_enabled=self.compensation_enabled,
             model_loaded=self.policy is not None, model_error=self.model_error,
             checkpoint_sha256=getattr(self.policy, 'sha256', None),
-            feature_order=FEATURES, window_len=8, observation_dim=56,
-            control_history_source='post_safety_command_deg',
+            model_protocol='history_target', model_backend=self.requested_model_backend,
+            onnx_sha256=getattr(self.policy, 'onnx_sha256', None),
+            engine_sha256=getattr(self.policy, 'engine_sha256', None),
+            feature_order=list(HISTORY_FEATURES), window_len=24, observation_dim=264,
+            control_history_source='post_safety_command_rad',
             base_deg=self.last_base_deg, residual_deg=self.residual_state.residual,
             fused_deg=self.last_fused_deg, inference_s=self.last_inference_s,
             path_frame=self.path_frame, origin_fault=self.origin_fault,
             goal_reached=bool(self.tracker.goal_reached),
             local_origin=None if self.origin is None else self.origin.as_dict(),
         ), allow_nan=False)))
+
+    def destroy_node(self):
+        if getattr(self, 'policy', None) is not None and hasattr(self.policy, 'close'):
+            try:
+                self.policy.close()
+            except Exception as error:
+                self.get_logger().error('SAC resource cleanup failed: '+str(error))
+        return super().destroy_node()
 
 
 def main(args=None):

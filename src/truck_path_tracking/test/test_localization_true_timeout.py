@@ -161,6 +161,8 @@ def pursuit():
     node = NS(get_clock=lambda: clock, get_logger=Mock(),
         session=NS(fault=None, origin=None), path_frame='mocap_world', expected_child='rear_axle',
         pose_fault=None, goal_reached=False, stop_reason=None,
+        error_tracker=None, error_path=None, tracking_errors=None, error_preview_distance=.5, max_pose_age=.25,
+        check_cached_pose_age=True,
         current_segment=0, have_projection=False,
         waypoints=[NS(x=0., y=0., yaw=0., speed=None),
                    NS(x=5., y=0., yaw=0., speed=None)], cumulative=[0., 5.],
@@ -173,11 +175,11 @@ def pursuit():
         localization_valid_timeout=.25, require_localization=True, pose_timeout=.25,
         require_safety=True, safety_enabled=True, output_enabled=True)
     for name in ('raw_speed_pub', 'raw_steering_pub', 'valid_pub', 'cte_pub',
-                 'remaining_pub', 'goal_reached_pub'):
+                 'remaining_pub', 'goal_reached_pub', 'heading_error_pub', 'preview_error_pub'):
         setattr(node, name, Sink())
     node.publish_target = lambda target: None
     bind(node, PurePursuitController, ('control_loop', 'closest_projection', 'desired_speed',
-         '_fresh', 'publish_zero', 'localization_callback', 'odom_callback'))
+         '_fresh', 'publish_zero', 'localization_callback', 'odom_callback', 'transform_steering'))
     refresh_pursuit_pose(node)
     return node, clock
 
@@ -231,11 +233,46 @@ def test_pursuit_no_true_and_bad_pose_are_not_hidden_by_grace():
     assert node.valid_pub.values[-1] is False
 
 
-def test_pursuit_pose_timeout_remains_independent_of_true_deadline():
+@pytest.mark.parametrize('check_cached_pose_age', [False, True])
+def test_pursuit_pose_timeout_remains_independent_of_true_deadline(check_cached_pose_age):
     node, clock = pursuit()
+    node.check_cached_pose_age = check_cached_pose_age
     node.localization_callback(Bool(data=True))
     clock.advance(.251)
     node.localization_callback(Bool(data=True))
     node.control_loop()
     assert node.reason == 'odometry receive timeout'
     assert node.raw_speed_pub.values[-1] == 0
+
+
+@pytest.mark.parametrize('check_cached_pose_age, reason', [
+    (False, 'ready_to_enable'), (True, 'odometry source timestamp timeout'),
+])
+def test_held_pose_age_check_with_fresh_heartbeats(check_cached_pose_age, reason):
+    node, clock = pursuit()
+    node.check_cached_pose_age = check_cached_pose_age
+    node.pose_timeout = 2.5
+    node.localization_valid_timeout = 2.5
+    node.max_pose_age = .70
+    node.safety_enabled = False
+    node.localization_callback(Bool(data=True))
+    clock.advance(.75)
+    node.last_safety_time = clock.now()
+    node.localization_callback(Bool(data=False))
+    node.control_loop()
+    assert node.reason == reason
+    assert node.raw_speed_pub.values[-1] == 0
+    assert node.valid_pub.values[-1] is (not check_cached_pose_age)
+
+
+def test_delay_age_budget_does_not_extend_safety_heartbeat_deadline():
+    node, clock = pursuit()
+    node.max_pose_age = .75
+    node.localization_callback(Bool(data=True))
+    clock.advance(.251)
+    # Delayed pose is within age budget; receive/localization are fresh.
+    node.last_pose_receive_time = clock.now()
+    node.localization_callback(Bool(data=True))
+    node.control_loop()
+    assert node.reason == 'safety heartbeat timeout'
+    assert node.valid_pub.values[-1] is False

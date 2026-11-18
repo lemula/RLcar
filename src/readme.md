@@ -11,6 +11,12 @@
 安全监督节点	53	max_steering_angle: 0.52	约 ±29.79°
 串口桥	       101	max_steering_deg: 20.0	    ±20°
 
+修改参数 localization_valid_timeout，单位为秒。需要同时修改控制器和安全监督两处。
+/home/orin24/RLcar/src/truck_path_tracking/config/pure_pursuit_lane_change.yaml
+第 23、54 行
+
+
+
 车辆运行前检查state_receive/config，是接收位姿的配置
 检查项目	                数据来源	                                         检查内容及门限
 定位有效性	    /vehicle/localization_valid	必须为 true；              收到一次 false 就立即停止；有效标志超过 0.25 s 未更新也不通过

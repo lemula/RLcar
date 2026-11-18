@@ -6,6 +6,7 @@
   <buildtool_depend>ament_python</buildtool_depend>
   <exec_depend>py_car_pid_tracking</exec_depend><exec_depend>truck_path_tracking</exec_depend>
   <exec_depend>state_receive</exec_depend><exec_depend>tracking_experiment</exec_depend>
+  <exec_depend>vehicle_delay</exec_depend>
   <exec_depend>ament_index_python</exec_depend><exec_depend>rclpy</exec_depend>
   <exec_depend>nav_msgs</exec_depend><exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend><exec_depend>python3-numpy</exec_depend>

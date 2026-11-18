@@ -10,6 +10,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 from tracking_experiment.launch_support import recording_defaults
+from vehicle_delay.delay_arguments import resolved_delay_file
 from vehicle_delay.launch_support import delay_parameters, pid_overrides
 
 
@@ -19,6 +20,7 @@ def generate_launch_description():
     truck=get_package_share_directory('truck_path_tracking')
     state=get_package_share_directory('state_receive')
     defaults={
+        'near_zero_delay':'__from_config__',
         'delay_params_file':os.path.join(own,'config','delay.yaml'),
         'params_file':os.path.join(pid,'config','pid_tracking.yaml'),
         'state_params_file':os.path.join(state,'config','state_receive.yaml'),
@@ -36,12 +38,13 @@ def generate_launch_description():
     args={key:LaunchConfiguration(key) for key in defaults}
 
     def configure(context):
-        delay_path=args['delay_params_file'].perform(context)
+        delay_path=resolved_delay_file(args['delay_params_file'].perform(context),
+                                       args['near_zero_delay'].perform(context))
         p=delay_parameters(delay_path)
         wiring=pid_overrides(p,args['params_file'].perform(context),
                              args['state_params_file'].perform(context),
                              args['actuation_params_file'].perform(context))
-        forwarded={key:value for key,value in args.items() if key != 'delay_params_file'}
+        forwarded={key:value for key,value in args.items() if key not in {'delay_params_file', 'near_zero_delay'}}
         forwarded.update(wiring)
         forwarded['record_extra_config_file'] = delay_path
         return [

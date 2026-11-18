@@ -5,6 +5,8 @@ import copy
 import json
 import math
 
+from state_receive.pipeline_diagnostics import attach_trace, close_trace, trace_event
+
 import rclpy
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
@@ -16,6 +18,7 @@ from std_srvs.srv import Trigger
 from visualization_msgs.msg import Marker
 
 from .tracking_session import TrackingSession
+from .tracking_errors import PreviewErrorTracker
 
 from .path_utils import (
     Waypoint,
@@ -31,8 +34,8 @@ from .path_utils import (
 
 
 class PurePursuitController(Node):
-    def __init__(self) -> None:
-        super().__init__("pure_pursuit_controller")
+    def __init__(self, node_name="pure_pursuit_controller") -> None:
+        super().__init__(node_name)
 
         self.declare_parameter("odom_topic", "/vehicle/odometry")
         self.declare_parameter(
@@ -55,6 +58,9 @@ class PurePursuitController(Node):
         self.declare_parameter("goal_tolerance", 0.50)
         self.declare_parameter("goal_slowdown_distance", 3.00)
         self.declare_parameter("pose_timeout", 0.30)
+        self.declare_parameter("max_pose_age", 0.0)
+        self.declare_parameter("check_cached_pose_age", True)
+        self.declare_parameter("error_preview_distance", 0.5)
         self.declare_parameter("localization_valid_timeout", 0.25)
         self.declare_parameter("max_cross_track_error", 1.00)
         self.declare_parameter("control_rate", 30.0)
@@ -110,6 +116,11 @@ class PurePursuitController(Node):
             self.get_parameter("goal_slowdown_distance").value
         )
         self.pose_timeout = float(self.get_parameter("pose_timeout").value)
+        self.max_pose_age = float(self.get_parameter("max_pose_age").value) or self.pose_timeout
+        self.check_cached_pose_age = bool(self.get_parameter("check_cached_pose_age").value)
+        self.error_preview_distance = float(self.get_parameter("error_preview_distance").value)
+        if not all(math.isfinite(v) and v > 0 for v in (self.max_pose_age, self.error_preview_distance)):
+            raise ValueError("pose age and error preview distance must be positive")
         self.localization_valid_timeout = float(
             self.get_parameter("localization_valid_timeout").value)
         self.max_cte = float(
@@ -159,6 +170,9 @@ class PurePursuitController(Node):
         self.reason = 'waiting for inputs'
         self.desired_steering = self.desired_run_speed = 0.0
         self.stop_reason = None
+        self.error_tracker = None
+        self.error_path = None
+        self.tracking_errors = None
 
         self.raw_steering_pub = self.create_publisher(
             Float32, steering_topic, 10
@@ -167,6 +181,8 @@ class PurePursuitController(Node):
         self.cte_pub = self.create_publisher(
             Float32, "/tracking/cross_track_error", 10
         )
+        self.heading_error_pub = self.create_publisher(Float32, "/tracking/heading_error", 10)
+        self.preview_error_pub = self.create_publisher(Float32, "/tracking/preview_error", 10)
         self.remaining_pub = self.create_publisher(
             Float32, "/tracking/remaining_distance", 10
         )
@@ -208,6 +224,7 @@ class PurePursuitController(Node):
         rate = float(self.get_parameter("control_rate").value)
         self.create_timer(1.0 / max(rate, 1.0), self.control_loop)
         self.create_timer(1.0, self.publish_reference_path)
+        attach_trace(self)
         self.create_timer(0.2, self.publish_status)
         self.publish_reference_path()
         self.get_logger().info(
@@ -258,6 +275,9 @@ class PurePursuitController(Node):
         return response
 
     def odom_callback(self, message: Odometry) -> None:
+        trace_event(self, 'odom_callback',
+                    stamp_ns=message.header.stamp.sec*10**9+message.header.stamp.nanosec,
+                    frame=message.header.frame_id, child=message.child_frame_id)
         pose = message.pose.pose
         q = pose.orientation
         values = (pose.position.x, pose.position.y, pose.position.z, q.x, q.y, q.z, q.w,
@@ -270,7 +290,7 @@ class PurePursuitController(Node):
             reason = 'path/odometry frame or vehicle reference mismatch'
         elif not all(math.isfinite(v) for v in values):
             reason = 'non-finite odometry'
-        elif not -0.05 <= age <= self.pose_timeout:
+        elif not -0.05 <= age <= self.max_pose_age:
             reason = 'stale/future odometry timestamp'
         elif self.last_stamp_ns is not None and stamp_ns <= self.last_stamp_ns:
             reason = 'duplicate/out-of-order odometry'
@@ -280,6 +300,7 @@ class PurePursuitController(Node):
         if reason is None and (not math.isfinite(norm) or norm < 1e-6):
             reason = 'invalid odometry quaternion'
         if reason:
+            trace_event(self, "odom_reject", reason=reason, stamp_ns=stamp_ns)
             self.current_odom = self.last_pose_receive_time = None
             self.pose_fault = reason
             self.publish_zero(False)
@@ -290,6 +311,7 @@ class PurePursuitController(Node):
         self.last_stamp_ns = stamp_ns
         self.last_pose_receive_time = self.get_clock().now()
         self.pose_fault = None
+        trace_event(self, "odom_accept", stamp_ns=stamp_ns, age_s=age)
 
     def _fresh(self, stamp):
         return stamp is not None and 0 <= (self.get_clock().now()-stamp).nanoseconds*1e-9 <= self.pose_timeout
@@ -313,6 +335,7 @@ class PurePursuitController(Node):
             self.publish_zero(False)
 
     def localization_callback(self, message):
+        trace_event(self, "localization_callback", valid=bool(message.data))
         self.localization_valid = bool(message.data)
         self.last_localization_time = self.get_clock().now()
         if self.localization_valid:
@@ -333,6 +356,7 @@ class PurePursuitController(Node):
             origin_fault=self.session.fault,
             local_origin=None if self.session.origin is None else self.session.origin.as_dict(),
             desired_steering_rad=self.desired_steering,desired_run_speed=self.desired_run_speed,
+            tracking_errors=self.tracking_errors,
             localization_valid=self.localization_valid,
             localization_true_age_s=(None if self.last_localization_true_time is None else
                 (self.get_clock().now()-self.last_localization_true_time).nanoseconds*1e-9),
@@ -420,6 +444,8 @@ class PurePursuitController(Node):
         return speed
 
     def publish_zero(self, valid: bool = False) -> None:
+        trace_event(self, 'control_zero', reason=getattr(self, 'reason', None),
+                    pose_fault=getattr(self, 'pose_fault', None))
         if not rclpy.ok():
             return
         self.raw_steering_pub.publish(Float32(data=0.0))
@@ -427,6 +453,7 @@ class PurePursuitController(Node):
         self.valid_pub.publish(Bool(data=valid))
 
     def control_loop(self) -> None:
+        trace_event(self, "control_callback")
         if self.goal_reached:
             self.reason = self.stop_reason or 'goal_reached'
             self.publish_zero(False)
@@ -436,7 +463,7 @@ class PurePursuitController(Node):
             reason = 'odometry receive timeout'
         if reason is None:
             age = (self.get_clock().now().nanoseconds-self.last_stamp_ns)*1e-9
-            if not -0.05 <= age <= self.pose_timeout:
+            if age < -0.05 or (self.check_cached_pose_age and age > self.max_pose_age):
                 reason = 'odometry source timestamp timeout'
         if reason is None and self.require_localization:
             if self.last_localization_true_time is None:
@@ -487,6 +514,7 @@ class PurePursuitController(Node):
         self.remaining_pub.publish(Float32(data=float(remaining)))
 
         if abs(cte) > self.max_cte:
+            self.reason = 'cross-track error exceeds limit'
             self.get_logger().error(
                 f"Cross-track error {cte:.2f} m exceeds {self.max_cte:.2f} m",
                 throttle_duration_sec=1.0,
@@ -525,6 +553,23 @@ class PurePursuitController(Node):
         steering = self.steering_sign * clamp(
             steering, -self.max_steer, self.max_steer
         )
+        try:
+            if self.error_path is not self.waypoints:
+                self.error_tracker = PreviewErrorTracker(self.waypoints)
+                self.error_path = self.waypoints
+            self.tracking_errors = self.error_tracker.update(
+                x, y, yaw, self.error_preview_distance,
+                self.search_ahead, self.search_back)
+            self.tracking_errors['rear_cross_track_error_m'] = cte
+            self.heading_error_pub.publish(Float32(data=self.tracking_errors['heading_error_rad']))
+            self.preview_error_pub.publish(Float32(data=self.tracking_errors['preview_error_m']))
+            steering = self.transform_steering(steering, self.tracking_errors)
+            if not math.isfinite(steering) or abs(steering) > self.max_steer + 1e-6:
+                raise ValueError('invalid fused steering')
+        except (ValueError, RuntimeError) as error:
+            self.reason = 'tracking observation/policy fault: ' + str(error)
+            self.publish_zero(False)
+            return
         command_speed = self.desired_speed(target_s, remaining)
 
         self.desired_steering,self.desired_run_speed = float(steering),float(command_speed)
@@ -540,6 +585,10 @@ class PurePursuitController(Node):
             self.raw_speed_pub.publish(Float32(data=float(command_speed)))
             self.valid_pub.publish(Bool(data=True))
         self.publish_target(target)
+
+    def transform_steering(self, steering, errors):
+        """Identity hook; residual policies execute before final safety gating."""
+        return steering
 
     def publish_reference_path(self) -> None:
         message = Path()
@@ -597,5 +646,6 @@ def main(args=None) -> None:
                 if rclpy.ok():
                     raise
             finally:
+                close_trace(node)
                 node.destroy_node()
         rclpy.try_shutdown()

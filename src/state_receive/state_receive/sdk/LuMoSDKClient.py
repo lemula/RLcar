@@ -20,7 +20,7 @@ def Connnect(ip):
 def Close():
     return subscriber.close()
 
-def ReceiveData(flag):
+def ReceiveData(flag, observer=None):
     frame = LusterFrameStruct_pb2.Frame()
     if flag == 0:
         message = subscriber.recv()
@@ -28,10 +28,26 @@ def ReceiveData(flag):
         try:
             message = subscriber.recv(zmq.DONTWAIT)
         except zmq.Again:
+            if observer is not None:
+                observer("sdk_empty")
             return
     else:
         return
-    frame.ParseFromString(message)
+    if observer is not None:
+        observer("sdk_recv", byte_count=len(message))
+    try:
+        frame.ParseFromString(message)
+    except Exception as error:
+        if observer is not None:
+            observer("sdk_decode_error", reason=str(error))
+        raise
+    if observer is not None:
+        observer("sdk_decoded", frame_id=int(frame.FrameId),
+                 camera_sync_time=int(frame.uCameraSyncTime),
+                 broadcast_time=int(frame.uBroadcastTime),
+                 source_timestamp=int(frame.TimeStamp),
+                 rigid_bodies=[dict(id=int(r.Id), name=r.Name, tracked=bool(r.IsTrack),
+                                    quality_grade=int(r.QualityGrade)) for r in frame.rigidBodys])
     return frame
 
 # ── 评估相关常量 ────────────────────────────────────────────
