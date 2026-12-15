@@ -1,0 +1,245 @@
+{
+  "format_version": 1,
+  "model_name": "agx_200k_pid_no_teacher_127",
+  "export_date": "2026-12-07",
+  "policy_protocol": "history_target",
+  "feature_dim": 11,
+  "window_len": 24,
+  "obs_dim": 264,
+  "action_dim": 1,
+  "feature_names": [
+    "heading_error_rad",
+    "heading_error_delta_rad",
+    "preview_error_m",
+    "preview_error_delta_m",
+    "reference_curvature_per_m",
+    "sent_control_rad",
+    "sent_control_delta_rad",
+    "previous_residual_rad",
+    "speed_mps",
+    "yaw_rate_radps",
+    "base_command_rad"
+  ],
+  "feature_scales": [
+    0.3,
+    0.03,
+    0.3,
+    0.03,
+    1.0,
+    0.4,
+    0.1,
+    0.4,
+    0.5,
+    0.5,
+    0.4
+  ],
+  "history_order": "oldest_to_newest",
+  "initial_history": "repeat_first_frame",
+  "sample_time_s": 0.05,
+  "preview_distance_m": 0.5,
+  "hidden_dim": 64,
+  "backbone_type": "tcm",
+  "gru_layers": 1,
+  "gru_dropout": 0.0,
+  "output_semantics": "normalized_residual_target",
+  "output_range": [
+    -1.0,
+    1.0
+  ],
+  "training_residual_target_limit_deg": 6.0,
+  "training_residual_rate_limit_deg_per_step": 1.25,
+  "training_total_steering_limit_deg": 22.918311805232932,
+  "training_environment": "unity_agx",
+  "training_steps": 200000,
+  "training_workers": 4,
+  "training_nominal_mass_kg": 98.0,
+  "training_unity_player": "Build98kg/TruckTracking.x86_64",
+  "training_domain_randomization": {
+    "worker_profiles": [
+      {
+        "worker": 0,
+        "seed": 17,
+        "port": 6690,
+        "routes": [
+          1
+        ],
+        "domain": "nominal"
+      },
+      {
+        "worker": 1,
+        "seed": 18,
+        "port": 6691,
+        "routes": [
+          1
+        ],
+        "domain": "randomized"
+      },
+      {
+        "worker": 2,
+        "seed": 19,
+        "port": 6692,
+        "routes": [
+          2
+        ],
+        "domain": "nominal"
+      },
+      {
+        "worker": 3,
+        "seed": 20,
+        "port": 6693,
+        "routes": [
+          2
+        ],
+        "domain": "randomized"
+      }
+    ],
+    "sim_to_real": {
+      "truth_odometry": true,
+      "physics": {
+        "enabled": true
+      },
+      "actuator": {
+        "enabled": true,
+        "parameter_source": "Uncalibrated simulation trial",
+        "bias_rad": 0.0,
+        "gain_left": 1.0,
+        "gain_right": 1.0,
+        "min_rad": -0.4,
+        "max_rad": 0.4,
+        "tau_s": [
+          0.1,
+          0.14
+        ],
+        "max_rate_radps": 1.5,
+        "delay_s": 0.04,
+        "deadband_rad": 0.0,
+        "backlash_rad": 0.0,
+        "noise_std_rad": 0.003,
+        "feedback_noise_std_rad": 0.0,
+        "noise_correlation_s": 0.1
+      }
+    }
+  },
+  "training_delay_profile": "sparse_reward_delay15_cycle",
+  "training_delay_upper_steps": 15,
+  "training_delay_anchor_choices_steps": [
+    [
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      2,
+      5,
+      2,
+      5
+    ],
+    [
+      7,
+      9,
+      7,
+      9
+    ],
+    [
+      11,
+      15,
+      11,
+      15
+    ],
+    [
+      15,
+      15,
+      15,
+      15
+    ],
+    [
+      5,
+      8,
+      7,
+      10
+    ],
+    [
+      13,
+      15,
+      13,
+      15
+    ],
+    [
+      9,
+      12,
+      9,
+      12
+    ],
+    [
+      10,
+      15,
+      8,
+      12
+    ],
+    [
+      8,
+      12,
+      10,
+      15
+    ]
+  ],
+  "training_control_steps_by_delay": {
+    "0_0_0_0": 23111,
+    "10_15_8_12": 18698,
+    "11_15_11_15": 19945,
+    "13_15_13_15": 20156,
+    "15_15_15_15": 21259,
+    "2_5_2_5": 19632,
+    "5_8_7_10": 19745,
+    "7_9_7_9": 19742,
+    "8_12_10_15": 18998,
+    "9_12_9_12": 18714
+  },
+  "training_reward": {
+    "mode": "sparse_outcome_discovery",
+    "teacher": null,
+    "actor_initialization": "random",
+    "sparse_windows": 10165,
+    "corridor_rmse_thresholds_m": [
+      0.011925828554634182,
+      0.023851657109268364,
+      0.04770331421853673,
+      0.09540662843707345,
+      0.1908132568741469,
+      0.3816265137482938
+    ]
+  },
+  "base_controller": {
+    "type": "timestamp_compensated_pid",
+    "equivalent_wheelbase_m": 0.63,
+    "prediction_substep_s": 0.01,
+    "prediction_steering_rate_limit_rad_per_s": 1.5,
+    "command_delay_estimate": "rounded_midpoint_of_configured_delay_bounds",
+    "actuator_prediction_horizon_steps": {
+      "nominal": 0,
+      "with_actuator_lag": 2
+    },
+    "required_signals": [
+      "timestamped_rear_axle_pose_and_speed",
+      "delayed_measured_steering",
+      "previously_sent_steering",
+      "configured_command_delay_bounds"
+    ],
+    "implementation": "RLtruck/Training/predictive_environment.py",
+    "projected_preview_distance_m": 0.16,
+    "gains": {
+      "preview_kp": 110.0,
+      "yaw_kp": 1.45,
+      "curvature_gain": 1.0
+    }
+  },
+  "retained_checkpoint_filename": "final_model.pt",
+  "actor_sha256": "66fe576c5b6b278007f719d0fee7b623714f2e01713856acea49e48d961e5539",
+  "source_checkpoint": "/home/zhaoshuai/workspace/RLtruck/Results/nn_model/tcm_200k_agx98kg_sparse_no_teacher_4env/final_model.pt",
+  "source_checkpoint_sha256": "82ae635f5feb42c0eaba0438823e7b1a0fc0b5f980f8756e6a89d7ae8d0168a2",
+  "source_config_sha256": "eeb3204b3d0c578211625eb09316410ed343efb940ddac85fe06cbdd1d8de5ae",
+  "source_runtime": {
+    "torch": "2.9.1+cu128"
+  }
+}

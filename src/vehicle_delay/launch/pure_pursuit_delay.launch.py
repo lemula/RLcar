@@ -26,6 +26,7 @@ def generate_launch_description():
     state = get_package_share_directory('state_receive')
     defaults = {
         'near_zero_delay': '__from_config__',
+        'odom_hold_timeout': '1.00',
         'delay_params_file': os.path.join(own, 'config', 'delay.yaml'),
         'params_file': os.path.join(truck, 'config', 'pure_pursuit_lane_change.yaml'),
         'state_params_file': os.path.join(state, 'config', 'state_receive.yaml'),
@@ -46,11 +47,14 @@ def generate_launch_description():
         profile_path = args['params_file'].perform(context)
         source_path = args['state_params_file'].perform(context)
         delay_path = resolved_delay_file(args['delay_params_file'].perform(context),
-                                         args['near_zero_delay'].perform(context))
+                                         args['near_zero_delay'].perform(context),
+                                         args['odom_hold_timeout'].perform(context))
         delay = delay_parameters(delay_path)
         wiring = pure_pursuit_overrides(delay, profile_path, source_path)
-        # Non-delayed throttle still passes through the delay node's live safety gate.
-        serial_wiring = wiring['serial']
+        # Use the safety-gated fixed throttle directly unless the profile delays throttle.
+        serial_wiring = dict(wiring['serial'])
+        if not delay['delay_throttle']:
+            serial_wiring['throttle_topic'] = delay['throttle_input_topic']
         source = read_yaml(source_path)['mocap_pose_adapter']['ros__parameters']
         pp = read_yaml(profile_path)['pure_pursuit_controller']['ros__parameters']
         common = [profile_path]

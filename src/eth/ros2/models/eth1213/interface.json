@@ -1,0 +1,65 @@
+{
+  "format": "eth-privileged-increment-v2",
+  "student_sha256": "71fbb432375eb19ad02b04b65a1885a5a438628d7c9ea5c41285e65acf45844e",
+  "torchscript_sha256": "d6d3002fed03e20158368ae8b04650085b922b526511f05d8fa0035b211e4734",
+  "source": "D:\\Database\\py_car\\track_test_results\\eth_v2_1212\\student_ppo4\\final_model.pt",
+  "evaluation": "D:\\Database\\py_car\\track_test_results\\eth_v2_1212\\pp4_full84",
+  "dt_seconds": 0.05,
+  "validation": {
+    "full_grid": true,
+    "finished": 84,
+    "steps": 573601,
+    "audit_sha256": "ecc581f776b8a13a41b5ec89f9c503493aa1dfcd84b25344c96a08760582d142",
+    "base_seeds": [
+      88231
+    ]
+  },
+  "script_input": "Raw 16 x 14 float32, oldest to current. No batch dimension. Do not pre-normalize.",
+  "features": [
+    "ey_m",
+    "ey_rate_mps",
+    "heading_rad",
+    "heading_rate_radps",
+    "beta_rad",
+    "yaw_rate_radps",
+    "speed_mps",
+    "wheel_feedback_deg",
+    "previous_sent_deg",
+    "curvature_0ms_inv_m",
+    "curvature_250ms_inv_m",
+    "curvature_500ms_inv_m",
+    "curvature_750ms_inv_m",
+    "curvature_1000ms_inv_m"
+  ],
+  "scale": [
+    1.0,
+    2.0,
+    0.1745329201221466,
+    0.5235987901687622,
+    0.0872664600610733,
+    0.5235987901687622,
+    10.0,
+    30.0,
+    30.0,
+    0.05000000074505806,
+    0.05000000074505806,
+    0.05000000074505806,
+    0.05000000074505806,
+    0.05000000074505806
+  ],
+  "preview_seconds": [
+    0.0,
+    0.25,
+    0.5,
+    0.75,
+    1.0
+  ],
+  "history": "Repeat first measurement on reset. Initial sent angle = 0 deg.",
+  "timing": "Previous sent command is local; other columns age together, including previews.",
+  "output": "Steering increment in deg; sum with last sent command, clamp, then apply actuator delay.",
+  "delta_limit_deg": 5.0,
+  "steer_limit_deg": 30.0,
+  "script_checks": 2332,
+  "max_difference_deg": 1.1920928955078125e-07,
+  "simulation_only": true
+}

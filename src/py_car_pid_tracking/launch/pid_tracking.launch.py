@@ -12,6 +12,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 import yaml
 from tracking_experiment.launch_support import recorder_action, recording_defaults
 from state_receive.launch_support import receiver_action
+from py_car_pid_tracking.controller import PID_GAIN_PARAMETERS
 from py_car_pid_tracking.launch_safety import safety_overrides
 
 
@@ -26,26 +27,39 @@ def generate_launch_description():
         'software_estop_test_mode': 'false', 'manual_hardware_estop_ack': 'false',
         'path_file': '__from_config__', 'output_enabled': '__from_config__',
         'odom_topic': '__from_config__', 'localization_valid_topic': '__from_config__',
-        'max_pose_age': '__from_config__',
+        'max_pose_age': '__from_config__', 'check_cached_pose_age': '__from_config__',
+        'pose_timeout': '__from_config__', 'localization_valid_timeout': '__from_config__',
         'allow_state_hold': '__from_config__',
+        'require_safety_enabled': '__from_config__',
+        'max_start_distance': '__from_config__', 'max_start_heading_error': '__from_config__',
+        'safety_pose_timeout': '__from_config__',
+        'safety_localization_valid_timeout': '__from_config__',
+        'safety_require_emergency_topic': '__from_config__',
         'serial_steering_topic': '__from_config__', 'serial_throttle_topic': '__from_config__',
         'serial_command_timeout': '__from_config__',
         'fixed_throttle': '__from_config__', 'preview_distance': '__from_config__',
+        'max_preview_error': '__from_config__',
         'mocap_ip': '__from_config__', 'rigid_body_id': '__from_config__',
         'rigid_body_name': '__from_config__', 'start_state_receive': 'true',
         'start_fixed_throttle': 'true', 'start_serial_bridge': 'false',
         'serial_dry_run': 'true', 'start_rviz': 'false',
         'rviz_config': os.path.join(truck_share, 'rviz', 'tracking_light.rviz'),
     }
+    defaults.update(dict.fromkeys(PID_GAIN_PARAMETERS, '__from_config__'))
     defaults.update(recording_defaults())
     args = {k: LaunchConfiguration(k) for k in defaults}
 
     def configure(context):
         pid_overrides = {}
         for name, kind in [('path_file', str), ('output_enabled', bool),
-                           ('preview_distance', float), ('odom_topic', str),
+                           ('preview_distance', float), ('max_preview_error', float),
+                           ('odom_topic', str),
                            ('localization_valid_topic', str), ('max_pose_age', float),
-                           ('allow_state_hold', bool)]:
+                           ('pose_timeout', float), ('localization_valid_timeout', float),
+                           ('check_cached_pose_age', bool), ('allow_state_hold', bool),
+                           ('require_safety_enabled', bool), ('max_start_distance', float),
+                           ('max_start_heading_error', float),
+                           *((name, float) for name in PID_GAIN_PARAMETERS)]:
             resolved = args[name].perform(context)
             if resolved != '__from_config__':
                 pid_overrides[name] = ParameterValue(args[name], value_type=kind)
@@ -72,6 +86,14 @@ def generate_launch_description():
                     'tracking_safety_supervisor', {}).get('ros__parameters', {}))
         safety_extra = safety_overrides(args['software_estop_test_mode'].perform(context),
             args['manual_hardware_estop_ack'].perform(context), pid, source, safety_profile)
+        for name in ('pose_timeout', 'localization_valid_timeout'):
+            timeout = args[f'safety_{name}'].perform(context)
+            if timeout != '__from_config__':
+                safety_extra[name] = float(timeout)
+        emergency_required = args['safety_require_emergency_topic']
+        if emergency_required.perform(context) != '__from_config__':
+            safety_extra['require_emergency_topic'] = ParameterValue(
+                emergency_required, value_type=bool)
         local = pid.get('use_local_coordinates', False)
         def resolved(name, fallback):
             value = args[name].perform(context)

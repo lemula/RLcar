@@ -1,0 +1,9 @@
+{
+  "weights_sha256": "e0ba9d2d5ec6aefec7822bba693269ae94a7fceedee66036dd5a81468ce82dff",
+  "student_sha256": "71fbb432375eb19ad02b04b65a1885a5a438628d7c9ea5c41285e65acf45844e",
+  "interface_sha256": "ab4eca89680d7c84455c8f52fabbc37efebb6ff918066454981199d240178975",
+  "replay_sha256": "fe3c3ca377e69a39e7c84547b0cf0d2c3ec003b5ee3c8a6324192a19a7409cf3",
+  "source": "pp4_full84",
+  "cases": 84,
+  "windows": 585
+}

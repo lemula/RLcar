@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "source_actor_sha256": "ac94012c6acfdb9eafa342b1c492ca7eb8251c6695c5379362c63e7ed4c28b7c",
+  "source_onnx_sha256": "15110302ac1312209ce68080dde935679e2eeab15b4551bb2669c9f18ff34c8a",
+  "engine_sha256": "f47e6eeeb02e6a71d95713eea4f7df22a91a6d0eb46a85070992d27ba0e63c29",
+  "build_command": "trtexec --onnx=actor.onnx --saveEngine=actor_fp32.plan --skipInference --memPoolSize=workspace:128 --noTF32",
+  "tensorrt_version": "10.16.2.10",
+  "cuda_runtime_version": 13020,
+  "device_model": "NVIDIA Jetson Orin NX Seeed recomputer classic Super",
+  "input_name": "observation",
+  "mean_output_name": "mean",
+  "fixed_input_shape": [
+    1,
+    264
+  ],
+  "validation_sample_count": 53,
+  "max_normalized_action_difference_all_validation_samples": 7.927458529621845e-07,
+  "max_normalized_action_difference_50_random_inputs": 7.927458529621845e-07,
+  "inference_mean_ms": 1.0713742640119854,
+  "inference_p95_ms": 1.1722555995220318
+}

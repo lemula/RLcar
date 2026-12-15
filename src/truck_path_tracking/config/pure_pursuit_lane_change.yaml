@@ -21,7 +21,7 @@ pure_pursuit_controller:
     goal_slowdown_distance: 3.0
     pose_timeout: 2.50
     localization_valid_timeout: 2.50
-    max_cross_track_error: 0.3
+    max_cross_track_error: 0.5
     control_rate: 30.0
     search_back_segments: 5
     search_ahead_segments: 120

@@ -12,6 +12,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 import yaml
 from tracking_experiment.launch_support import recorder_action, recording_defaults
 from state_receive.launch_support import receiver_action
+from py_car_pid_tracking.controller import PID_GAIN_PARAMETERS
 from py_car_pid_tracking.launch_safety import safety_overrides
 
 
@@ -39,6 +40,7 @@ def generate_launch_description():
         'serial_dry_run': 'true', 'start_rviz': 'false',
         'rviz_config': os.path.join(truck_share, 'rviz', 'tracking_light.rviz'),
     }
+    defaults.update(dict.fromkeys(PID_GAIN_PARAMETERS, '__from_config__'))
     defaults.update(recording_defaults())
     args = {k: LaunchConfiguration(k) for k in defaults}
 
@@ -49,7 +51,8 @@ def generate_launch_description():
                            ('localization_valid_topic', str), ('max_pose_age', float),
                            ('allow_state_hold', bool), ('compensation_enabled', bool),
                            ('model_dir', str),
-                           ('model_backend', str)]:
+                           ('model_backend', str),
+                           *((name, float) for name in PID_GAIN_PARAMETERS)]:
             resolved = args[name].perform(context)
             if resolved != '__from_config__':
                 pid_overrides[name] = ParameterValue(args[name], value_type=kind)
@@ -74,6 +77,11 @@ def generate_launch_description():
             with open(args[filename].perform(context), encoding='utf-8') as stream:
                 safety_profile.update((yaml.safe_load(stream) or {}).get(
                     'tracking_safety_supervisor', {}).get('ros__parameters', {}))
+        for key, default in (
+                ('steering_feedback_topic', '/vehicle/steering_angle'),
+                ('steering_feedback_valid_topic', '/vehicle/steering_angle_valid'),
+                ('feedback_timeout', 0.35), ('max_feedback_abs_angle', 0.6108652381980153)):
+            pid_overrides['eth_' + key] = safety_profile.get(key, default)
         safety_extra = safety_overrides(args['software_estop_test_mode'].perform(context),
             args['manual_hardware_estop_ack'].perform(context), pid, source, safety_profile)
         local = pid.get('use_local_coordinates', False)

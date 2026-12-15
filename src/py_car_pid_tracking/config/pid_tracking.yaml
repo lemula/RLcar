@@ -1,10 +1,11 @@
 # PID first-trial profile for the CURRENT command-to-road-wheel mapping.
 # Candidate, not a calibrated/optimal PID. tj1 dynamic fit suggests ~1.8 output gain.
 # kp_preview: command-deg/m; kp_yaw: command-deg/heading-deg. ROS topics remain rad.
-# Software steering limit 10 deg is NOT a measured front-wheel limit.
+# Software steering limit 20 deg is NOT a measured front-wheel limit.
 # Feedback/firmware/connection/speed gates copied from the current PP hardware profile.
-# Strict external emergency input remains required unless the explicit acknowledged
-# software_estop_test_mode launch option is selected. No artificial delay here.
+# External emergency-stop messages are honored and the heartbeat is optional.
+# This profile has no artificial delay. pid_tracking_delay.launch.py uses the
+# Pure Pursuit localization timeouts.
 pid_tracking_controller:
   ros__parameters:
     use_sim_time: false
@@ -27,8 +28,9 @@ pid_tracking_controller:
     search_back_segments: 5
     matching_heading_weight: 0.5
     control_rate: 20.0
-    pose_timeout: 0.25
-    localization_valid_timeout: 0.25
+    # Match the Pure Pursuit lane-change localization timeouts.
+    pose_timeout: 2.50
+    localization_valid_timeout: 2.50
     max_control_interval: 0.25
     motion_gate_speed_mps: 0.15
     steering_sign: -1.0
@@ -64,11 +66,11 @@ tracking_safety_supervisor:
     output_steering_topic: /truck/cmd_steering_angle
     output_speed_topic: /truck/cmd_speed
     start_enabled: false
-    require_emergency_topic: true
+    require_emergency_topic: false
     command_timeout: 0.25
-    pose_timeout: 0.25
-    localization_valid_timeout: 0.25
-    max_steering_angle: 0.35
+    pose_timeout: 2.50
+    localization_valid_timeout: 2.50
+    max_steering_angle: 0.3490658503988659
     max_speed: 0.25
     max_acceleration: 0.3
     max_deceleration: 0.8

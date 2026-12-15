@@ -2,7 +2,7 @@
 
 import math
 
-from .launch_support import read_yaml
+from .launch_support import delayed_pose_age_budget, read_yaml
 
 
 def pure_pursuit_overrides(delay, profile_path, state_path):
@@ -55,9 +55,6 @@ def pure_pursuit_overrides(delay, profile_path, state_path):
     if len(outputs) != 4 or original & outputs:
         raise ValueError('delay output topics must be distinct from live inputs')
     period = float(delay['sample_period'])
-    age = float(delay['input_timeout']) + int(delay['state_upper_steps']) * period + 2 * period
-    if not math.isfinite(age) or age <= 0:
-        raise ValueError('invalid delayed state age budget')
     serial_limit = math.radians(float(serial['max_steering_deg']))
     controller_limit = float(pp['max_steering_angle'])
     safety_limit = float(safety['max_steering_angle'])
@@ -70,7 +67,7 @@ def pure_pursuit_overrides(delay, profile_path, state_path):
         'controller': {
             'odom_topic': delay['state_output_topic'],
             'localization_valid_topic': delay['state_valid_output_topic'],
-            'max_pose_age': age,
+            'max_pose_age': delayed_pose_age_budget(delay),
             'control_rate': 1.0 / period,
             'max_steering_angle': steering_limit,
         },

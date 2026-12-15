@@ -1,0 +1,186 @@
+{
+  "total_steps": 200000,
+  "log_interval": 500,
+  "checkpoint_interval": 2500,
+  "gazebo_env": {
+    "policy_protocol": "history_path_target",
+    "pid_gain_choices": [
+      [
+        35,
+        1.2,
+        0.7
+      ]
+    ],
+    "stop_after_endpoint": true,
+    "guided_training": true,
+    "balanced_conditions": true,
+    "balanced_offset_interleave": false,
+    "balanced_nominal_recovery": false,
+    "success_bonus": 10.0,
+    "failure_penalty": 100.0,
+    "initial_lateral_offsets_m": [
+      0.0
+    ],
+    "feature_dim": 16,
+    "window_len": 32,
+    "obs_dim": 512,
+    "action_dim": 1,
+    "controller": "pid",
+    "tracking_error_reference": "legacy",
+    "scene_id": 2,
+    "scene_id_choices": [
+      1,
+      2
+    ],
+    "scene1_length": 24.0,
+    "path_file": "",
+    "path_file_choices": [
+      ""
+    ],
+    "world_file": "/home/zhaoshuai/workspace/rrl_car/gazebo_sim/worlds/truck_training.sdf",
+    "sim_to_real": {
+      "truth_odometry": true,
+      "physics": {
+        "enabled": true
+      },
+      "actuator": {
+        "enabled": true,
+        "parameter_source": "Uncalibrated simulation trial",
+        "bias_rad": 0.0,
+        "gain_left": 1.0,
+        "gain_right": 1.0,
+        "min_rad": -0.4,
+        "max_rad": 0.4,
+        "tau_s": [
+          0.1,
+          0.14
+        ],
+        "max_rate_radps": 1.5,
+        "delay_s": 0.04,
+        "deadband_rad": 0.0,
+        "backlash_rad": 0.0,
+        "noise_std_rad": 0.003,
+        "feedback_noise_std_rad": 0.0,
+        "noise_correlation_s": 0.1
+      }
+    },
+    "wheelbase": 0.50829,
+    "target_speed": 0.45,
+    "sample_time": 0.05,
+    "preview_time": 0.5,
+    "preview_distance": 0.5,
+    "preview_kp": 35.0,
+    "yaw_kp": 1.2,
+    "kff_curvature": 0.7,
+    "steer_limit_deg": 22.918311805232932,
+    "kp_speed": 0.3,
+    "ki_speed": 0.05,
+    "kd_speed": 0.0,
+    "speed_integral_limit": 1.0,
+    "speed_command_min": 0.0,
+    "speed_command_max": 1.5,
+    "residual_limit": 32.0,
+    "residual_rate_limit": 5.0,
+    "near_zero_delay": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "delay_choices": [
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        8,
+        4,
+        8
+      ],
+      [
+        2,
+        7,
+        6,
+        8
+      ],
+      [
+        8,
+        10,
+        8,
+        10
+      ],
+      [
+        10,
+        15,
+        10,
+        15
+      ]
+    ],
+    "delay_freq": 1,
+    "sensor_dis_mode": 2,
+    "control_dis_mode": 2,
+    "sim_time": 65.0,
+    "max_steps": 1300,
+    "endpoint_tolerance": 0.1,
+    "terminate_preview_error_m": 1,
+    "terminate_yaw_error_deg": 60.0,
+    "reward_mode": "tracking_smoothness",
+    "reward_yaw_weight": 2.0,
+    "reward_preview_weight": 3.0,
+    "reward_yaw_rate_weight": 0.2,
+    "reward_control_delta_weight": 0.05,
+    "reward_residual_weight": 0.02,
+    "reward_lateral_weight": 40.0,
+    "reward_heading_weight": 15.0,
+    "reward_lateral_delta_weight": 100.0,
+    "reward_heading_delta_weight": 10.0,
+    "reward_steering_weight": 0.05,
+    "reward_steering_delta_weight": 0.5,
+    "seed": 83
+  },
+  "sac": {
+    "initial_alpha": 0.001,
+    "teacher_weight": 7000,
+    "initial_log_std": -4.0,
+    "warmup_action_fraction": 0.1,
+    "gamma": 0.99,
+    "tau": 0.005,
+    "actor_lr": 0.00018,
+    "critic_lr": 0.0003,
+    "alpha_lr": 0.0003,
+    "batch_size": 128,
+    "replay_size": 50000,
+    "feature_dim": 16,
+    "hidden_dim": 64,
+    "backbone_type": "tcm",
+    "gru_layers": 1,
+    "gru_dropout": 0.0,
+    "warmup_steps": 5500,
+    "train_start": 256,
+    "update_interval": 1,
+    "updates_per_step": 1,
+    "target_entropy": -3.0
+  },
+  "steering_base": {
+    "controller": "pid",
+    "predictive": false,
+    "pursuit_lookahead_m": null,
+    "effective_wheelbase_m": null
+  },
+  "teacher": "calibrated-pursuit-pid",
+  "actor_initialization": "random",
+  "all_randomized": true,
+  "delay_profile": "standard",
+  "teacher_source_sha256": "9fab5db135e8a2cdcb5ab85a5ab91c61efef43e5bffc67119d77a35fca2edbeb",
+  "collection_warmup": "teacher_residual",
+  "teacher_pursuit_lookahead_m": 0.65,
+  "teacher_steering": {
+    "controller": "pure_pursuit",
+    "pose": "predicted_command_arrival",
+    "lookahead_m": 0.65
+  },
+  "teacher_handover_end_step": 11500
+}

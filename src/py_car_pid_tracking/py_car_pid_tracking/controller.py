@@ -16,6 +16,13 @@ from .vendor.preview_error import preview_lateral_error
 from .vendor.tracking_logic import find_preview_index
 
 
+PID_GAIN_PARAMETERS = (
+    'kp_preview', 'ki_preview', 'kd_preview',
+    'kp_yaw', 'ki_yaw', 'kd_yaw',
+    'kff_curvature',
+)
+
+
 @dataclass(frozen=True)
 class PidSettings:
     preview_distance: float = 0.5
@@ -50,6 +57,11 @@ class PidSettings:
             raise ValueError('angle limits exceed the current real-car contract')
         if self.search_ahead_segments < 1 or self.search_back_segments < 0:
             raise ValueError('invalid segment search window')
+
+
+    @property
+    def gains(self):
+        return {name: getattr(self, name) for name in PID_GAIN_PARAMETERS}
 
 
 @dataclass(frozen=True)
@@ -88,9 +100,7 @@ class PreviewPidTracker:
         self.pid = build_pid_controller(
             speed=0.0, wheelbase=settings.wheelbase,
             steer_limit_deg=settings.steer_limit_deg,
-            **{key: getattr(settings, key) for key in (
-                'kp_yaw', 'ki_yaw', 'kd_yaw', 'kp_preview',
-                'ki_preview', 'kd_preview', 'kff_curvature')})
+            **settings.gains)
         self.pid.preview_distance = settings.preview_distance
         self.pid.integral_limit = settings.integral_limit
 

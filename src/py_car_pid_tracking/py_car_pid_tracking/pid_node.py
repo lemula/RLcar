@@ -21,6 +21,7 @@ from state_receive.local_frame import LocalOrigin
 
 from .controller import PidSettings, PreviewPidTracker
 from .path_origin import recorded_origin, rebase_points
+from .vendor.common import wrap_to_pi
 
 
 class PidTrackingNode(Node):
@@ -37,7 +38,9 @@ class PidTrackingNode(Node):
             'expected_child_frame': 'rear_axle',
             'control_rate': 20.0, 'pose_timeout': 0.25, 'max_pose_age': 0.0,
             'localization_valid_timeout': 0.25,
-            'allow_state_hold': False,
+            'allow_state_hold': False, 'check_cached_pose_age': True,
+            'require_safety_enabled': False,
+            'max_start_distance': 0.0, 'max_start_heading_error': math.pi,
             'max_control_interval': 0.25, 'motion_gate_speed_mps': 0.15,
             'steering_sign': -1.0, 'output_enabled': False,
             'use_local_coordinates': False, 'local_frame_id': 'tracking_local',
@@ -80,6 +83,10 @@ class PidTrackingNode(Node):
         if not math.isfinite(configured_age) or configured_age < 0:
             raise ValueError('max_pose_age must be finite and nonnegative')
         self.allow_state_hold = bool(value('allow_state_hold'))
+        self.check_cached_pose_age = bool(value('check_cached_pose_age'))
+        self.require_safety_enabled = bool(value('require_safety_enabled'))
+        self.max_start_distance = float(value('max_start_distance'))
+        self.max_start_heading_error = float(value('max_start_heading_error'))
         self.max_interval = float(value('max_control_interval'))
         self.motion_gate = float(value('motion_gate_speed_mps'))
         self.steering_sign = float(value('steering_sign'))
@@ -89,6 +96,9 @@ class PidTrackingNode(Node):
             raise ValueError('period, timeouts and motion gate must be positive')
         if self.max_interval < self.period:
             raise ValueError('max_control_interval must cover one control period')
+        if (not math.isfinite(self.max_start_distance) or self.max_start_distance < 0
+                or not 0 < self.max_start_heading_error <= math.pi):
+            raise ValueError('invalid start alignment limits')
         if self.steering_sign not in {-1.0, 1.0}:
             raise ValueError('steering_sign must be +1 or -1')
         self.output_enabled = bool(value('output_enabled'))
@@ -219,7 +229,7 @@ class PidTrackingNode(Node):
                 and now - self.last_pose_time > self.pose_timeout):
             return False, 'odometry receive timeout'
         source_age = (self.get_clock().now().nanoseconds - self.last_source_stamp) * 1e-9
-        if not -0.05 <= source_age <= self.max_pose_age:
+        if source_age < -0.05 or (self.check_cached_pose_age and source_age > self.max_pose_age):
             return False, 'odometry source timestamp timeout'
         if self.last_valid_true_time is None:
             return False, 'no valid localization received'
@@ -227,21 +237,29 @@ class PidTrackingNode(Node):
             return False, 'localization valid-state timeout'
         if self.last_valid_time is None or not 0 <= now - self.last_valid_time <= self.pose_timeout:
             return False, 'localization validity timeout'
+        if self.require_safety_enabled and (self.last_safety_time is None
+                or not 0 <= now - self.last_safety_time <= self.pose_timeout):
+            return False, 'safety heartbeat timeout'
         return True, 'ready'
 
-    def publish_zero(self):
+    def publish_zero(self, valid=False):
         trace_event(self, 'control_zero', reason=getattr(self, 'reason', None),
                     pose_fault=getattr(self, 'pose_fault', None))
         if rclpy.ok():
             self.steering_pub.publish(Float32(data=0.0))
             self.speed_pub.publish(Float32(data=0.0))
-            self.valid_pub.publish(Bool(data=False))
+            self.valid_pub.publish(Bool(data=valid))
 
     def control_loop(self):
         trace_event(self, "control_callback")
         now = time.monotonic()
         dt = self.period if self.last_control_time is None else now - self.last_control_time
         self.last_control_time = now
+        if self.require_safety_enabled and self.tracker.goal_reached:
+            self.reason = 'goal_reached'
+            self.goal_pub.publish(Bool(data=True))
+            self.publish_zero()
+            return
         ready, reason = self.inputs_ready(now)
         if not ready or not 0 < dt <= self.max_interval:
             self.reason = reason if not ready else 'control interval timeout'
@@ -251,6 +269,17 @@ class PidTrackingNode(Node):
         active = (self.output_enabled and self.safety_enabled
                   and self.last_safety_time is not None
                   and now - self.last_safety_time <= self.pose_timeout)
+        waiting_to_enable = self.require_safety_enabled and not self.safety_enabled
+        if waiting_to_enable:
+            x, y, yaw = self.current_pose
+            path = self.tracker.path
+            distance = math.hypot(x - path['x'][0], y - path['y'][0])
+            heading = abs(wrap_to_pi(yaw - path['yaw'][0]))
+            if ((self.max_start_distance > 0 and distance > self.max_start_distance)
+                    or heading > self.max_start_heading_error):
+                self.reason = 'start position/heading is not aligned'
+                self.publish_zero()
+                return
         try:
             result = self.tracker.update(*self.current_pose, dt, active=active)
             result = self.transform_tracking_result(result, dt, active)
@@ -268,9 +297,17 @@ class PidTrackingNode(Node):
         self.heading_pub.publish(Float32(data=state.data[1]))
         self.physical_pub.publish(Float32(data=float(result.steering_rad)))
         self.goal_pub.publish(Bool(data=bool(result.goal_reached)))
+        if self.require_safety_enabled and result.goal_reached:
+            self.reason = 'goal_reached'
+            self.publish_zero()
+            return
         if not self.output_enabled:
             self.reason = 'preview_only: motion output disabled'
             self.publish_zero()
+            return
+        if waiting_to_enable:
+            self.reason = 'ready_to_enable'
+            self.publish_zero(valid=True)
             return
         self.reason = 'goal_reached' if result.goal_reached else 'tracking'
         self.steering_pub.publish(Float32(data=float(self.steering_sign * result.steering_rad)))
@@ -288,9 +325,13 @@ class PidTrackingNode(Node):
             'goal_reached': bool(self.tracker.goal_reached),
             'path_frame': self.path_frame, 'path_file': self.path_file,
             'preview_distance_m': self.tracker.settings.preview_distance,
+            'max_preview_error_m': self.tracker.settings.max_preview_error,
+            'pid_gains': self.tracker.settings.gains,
             'longitudinal_mode': 'fixed_throttle_gate',
             'max_pose_age_s': self.max_pose_age,
             'allow_state_hold': self.allow_state_hold,
+            'check_cached_pose_age': self.check_cached_pose_age,
+            'require_safety_enabled': self.require_safety_enabled,
             'use_local_coordinates': self.use_local, 'origin_fault': self.origin_fault,
             'local_origin': None if self.origin is None else self.origin.as_dict(),
             'receive_timeout_s': self.pose_timeout,

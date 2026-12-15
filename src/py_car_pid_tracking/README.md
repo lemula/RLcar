@@ -137,13 +137,13 @@ source ./setup_env.sh
 ros2 launch py_car_pid_tracking pid_tracking.launch.py
 ```
 
-已有独立 state_receive 时加 `start_state_receive:=false`；禁止与 Pure Pursuit 控制、安全监督、油门或串口节点并行。纯跟踪和本 PID 标准配置都保持外部急停心跳要求。
+已有独立 state_receive 时加 `start_state_receive:=false`；禁止与 Pure Pursuit 控制、安全监督、油门或串口节点并行。普通 PID 默认将外部急停心跳设为可选。收到外部急停消息时仍执行停车，软件急停和独立使能流程继续生效。
 
-现场无可读硬件急停状态时，专用操作模式需要显式传入 `software_estop_test_mode:=true manual_hardware_estop_ack:=true`；仅在人员能够操作独立硬件急停且场地清空时使用。该模式只在 launch 层取消缺失的外部急停话题要求，启动仍禁用且软件急停锁存；定位、真实转角反馈、连接、固件和速度门控继续保留。缺少 acknowledgement 会在启动前拒绝。PID 时延组合也转发这两个参数；首轮请使用上面的无时延 PID 入口。
+标准 PID 入口直接使用软件急停和跟踪使能服务。自定义配置可通过 `require_emergency_topic: true` 选择启用外部急停心跳检查。
 
 自动 CSV、轨迹/误差图片和停止原因记录默认开启，保存到 `/home/orin24/RLcar/results/独立目录/`。PID 路径重载服务是 `/pid_tracking/reload_path`（Trigger），应在停止、禁用后使用。上述候选只经过离线回放和隔离 ROS 验证，未完成 PID 实车整定；执行映射修正为一比一后需重新选择增益及限幅，不能继续叠加旧增益补偿。
 
 
 ## Localization last-true timeout (2026-11-10)
 
-Safety, Pure Pursuit and PID now require a true localization flag within `localization_valid_timeout: 0.25` seconds. False messages do not refresh the deadline or immediately discard an otherwise valid pose. Startup still requires a true; expiry stops, and recovery never automatically enables safety. Odometry validity/freshness, command, feedback, firmware, connection and emergency gates remain independent. See `/home/orin24/RLcar/LOCALIZATION_TRUE_TIMEOUT_20261110.md`.
+The standard lane-change PID and Pure Pursuit profiles allow 2.50 s for odometry and the last true localization flag. The safety supervisor uses the same localization timeouts and a separate 0.25 s command watchdog. False messages do not refresh the deadline or immediately discard an otherwise valid pose. Startup still requires a true; expiry stops, and recovery never automatically enables safety. Odometry validity/freshness, command, feedback, firmware, connection and emergency gates remain independent. See `/home/orin24/RLcar/LOCALIZATION_TRUE_TIMEOUT_20261110.md`.

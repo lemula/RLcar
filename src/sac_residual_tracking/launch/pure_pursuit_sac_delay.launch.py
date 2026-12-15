@@ -26,6 +26,7 @@ def generate_launch_description():
     state = get_package_share_directory('state_receive')
     defaults = {
         'near_zero_delay': '__from_config__',
+        'odom_hold_timeout': '1.00',
         'delay_params_file': os.path.join(own, 'config', 'delay.yaml'),
         'params_file': os.path.join(truck, 'config', 'pure_pursuit_lane_change.yaml'),
         'state_params_file': os.path.join(state, 'config', 'state_receive.yaml'),
@@ -49,7 +50,8 @@ def generate_launch_description():
         profile_path = args['params_file'].perform(context)
         source_path = args['state_params_file'].perform(context)
         delay_path = resolved_delay_file(args['delay_params_file'].perform(context),
-                                         args['near_zero_delay'].perform(context))
+                                         args['near_zero_delay'].perform(context),
+                                         args['odom_hold_timeout'].perform(context))
         delay = delay_parameters(delay_path)
         wiring = pure_pursuit_overrides(delay, profile_path, source_path)
         source = read_yaml(source_path)['mocap_pose_adapter']['ros__parameters']
@@ -77,6 +79,7 @@ def generate_launch_description():
             Node(package='sac_residual_tracking', executable='pure_pursuit_sac_tracker',
                  name='pure_pursuit_controller', parameters=[*common, {
                      **wiring['controller'],
+                     'check_cached_pose_age': False,
                      'compensation_enabled': ParameterValue(args['compensation_enabled'], value_type=bool),
                      'model_dir': ParameterValue(args['model_dir'], value_type=str),
                      'model_backend': ParameterValue(args['model_backend'], value_type=str),
@@ -89,6 +92,7 @@ def generate_launch_description():
             Node(package='truck_path_tracking', executable='safety_supervisor',
                  name='tracking_safety_supervisor', parameters=[*common, {
                      'start_enabled': False,
+                     'require_emergency_topic': False,
                  }], output='screen'),
             Node(package='truck_path_tracking', executable='fixed_throttle_controller',
                  name='fixed_throttle_controller', parameters=[*common, {

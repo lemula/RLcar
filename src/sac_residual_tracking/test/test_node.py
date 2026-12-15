@@ -2,12 +2,16 @@ import json
 import math
 import time
 
+import numpy as np
+
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
 from std_msgs.msg import Bool, Float32
 from std_srvs.srv import Trigger
-from sac_residual_tracking.history_target.observations import ObservationHistory
+from sac_residual_tracking.history_target.observations import (
+    ObservationHistory, PATH_TARGET_PROTOCOL, path_observation_features,
+)
 from sac_residual_tracking.node import SacTrackingNode
 
 
@@ -80,6 +84,43 @@ def test_residual_added_before_single_sign_adapter(node):
     assert node.speed_pub.values[-1].data == pytest.approx(.15)
 
 
+def test_pid_path_actor_receives_source_age_and_preview_index_history(node):
+    class PathPolicy(Policy):
+        protocol = PATH_TARGET_PROTOCOL
+
+        def __init__(self):
+            self.history = ObservationHistory(32, path_target=True)
+
+        def observe(self, heading, preview, curvature, sent_command_rad, previous_residual_rad,
+                    speed, yaw_rate, base_command_rad, *, path_features):
+            return self.history.step(
+                heading_error_rad=heading, preview_error_m=preview,
+                reference_curvature_per_m=curvature, sent_control_rad=sent_command_rad,
+                previous_residual_rad=previous_residual_rad, speed_mps=speed,
+                yaw_rate_radps=yaw_rate, base_command_rad=base_command_rad,
+                path_features=path_features)
+
+    node.compensation_enabled = True
+    node.policy = PathPolicy()
+    node.command_callback(Float32(data=0.))
+    feed(node)
+    node.last_source_stamp -= 100_000_000
+    node.control_loop()
+    frames = node.observation_pub.values[-1].data
+    assert len(frames) == 512
+    assert frames[:16] == pytest.approx(frames[-16:])
+    assert frames[-5] >= 0.10 / 0.75 - 1e-6
+    assert node.tracker.preview_index == 1
+    assert frames[-4:] == pytest.approx([0., 0., 0., 0.])
+    assert node.speed_pub.values[-1].data == 0.
+
+
+def test_path_curvatures_interpolate_from_preview_index_and_clip_at_endpoint():
+    path = {'s': np.array([0., .5, 1., 1.3]), 'curvature': np.array([.0, .1, .3, .6])}
+    assert path_observation_features(path, 1, .6) == pytest.approx([.6, .2, .35, .6, .8])
+    assert path_observation_features(path, 3, .6) == pytest.approx([.6, .6, .6, .6, 0.])
+
+
 @pytest.mark.parametrize('fault',['missing_model','stale_command','invalid_command','pose_loss'])
 def test_faults_remove_motion_and_validity(node, fault):
     enable_fake(node); feed(node)
@@ -149,3 +190,48 @@ def test_model_status_distinguishes_disabled_from_unavailable(node):
     assert not status['compensation_enabled'] and not status['model_loaded']
     assert len(status['feature_order']) == 11 and status['observation_dim'] == 264
     assert status['model_backend'] == 'tensorrt'
+
+def test_eth_v2_uses_source_rates_and_delayed_adc_with_local_command(node):
+    from sac_residual_tracking.eth_v2 import PROTOCOL, StudentHistory
+
+    class EthPolicy(Policy):
+        protocol = PROTOCOL
+
+        def __init__(self):
+            self.history = StudentHistory()
+
+        def observe_sensor(self, packet, previous_sent_deg):
+            return self.history.step(packet, previous_sent_deg)
+
+    node.eth_active = node.compensation_enabled = True
+    node.eth_topic = '/test/source_sample'
+    node.policy = EthPolicy()
+
+    selected_stamp = node.get_clock().now().nanoseconds - 100_000_000
+    for i, (y, wheel_deg) in enumerate(((.01, 2.), (.03, 7.), (.07, 11.))):
+        node.store_sensor_sample(dict(
+            stamp_ns=selected_stamp + (i - 1)*50_000_000, sequence=i,
+            frame='mocap_world', child='rear_axle', xy=[.02, y],
+            quaternion=[0., 0., 0., 1.], velocity=[.45, .01, .02],
+            wheel_rad=node.steering_sign * math.radians(wheel_deg),
+        ))
+    delayed = Odometry()
+    delayed.header.frame_id, delayed.child_frame_id = 'mocap_world', 'rear_axle'
+    delayed.header.stamp.sec, delayed.header.stamp.nanosec = divmod(selected_stamp, 10**9)
+    delayed.pose.pose.position.x, delayed.pose.pose.position.y = .02, .03
+    delayed.pose.pose.orientation.w = 1.
+    node.odom_callback(delayed)
+    node.command_callback(Float32(data=node.steering_sign * math.radians(5.)))
+    observation = node.observe_eth().reshape(16, 14)
+    np.testing.assert_allclose(observation[-1, [0, 1, 7, 8]], [.03, .2, 7/30., 5/30.])
+    np.testing.assert_array_equal(observation, np.repeat(observation[:1], 16, axis=0))
+
+    node.command_callback(Float32(data=node.steering_sign * math.radians(6.)))
+    updated = node.observe_eth().reshape(16, 14)
+    assert updated[-1, 7] == observation[-1, 7]
+    assert updated[-1, 8] == pytest.approx(.2)
+    np.testing.assert_array_equal(updated[:-1], observation[1:])
+
+    node.last_source_stamp += 1
+    with pytest.raises(ValueError, match='selected odometry stamp'):
+        node.observe_eth()

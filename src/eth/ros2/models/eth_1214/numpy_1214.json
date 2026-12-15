@@ -1,0 +1,8 @@
+{
+  "network_fp32_sha256": "689889af3a8a221e4efc0efc331d87a2ada034842f69dd3fb61b0a40710b948f",
+  "max_recurrent_difference": 1.6689300537109375e-06,
+  "max_increment_difference_deg": 1.2294340506091572e-05,
+  "max_feature_difference": 5.066394805908203e-07,
+  "recurrent_samples": 500,
+  "guided_samples": 420
+}

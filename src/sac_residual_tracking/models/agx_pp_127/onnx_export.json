@@ -1,0 +1,75 @@
+{
+  "format_version": 1,
+  "model_name": "agx_200k_pure_pursuit_no_teacher_127",
+  "actor_filename": "actor.pt",
+  "actor_sha256": "dea1557bc32066e5e5433f161fcb69755c3c85b7c3f962fe15043a1ef73b12f7",
+  "deployment_config_sha256": "f5536172f5483c35f944474e63b4945f04a5ed68933a330569d2e9df656ca0df",
+  "onnx_filename": "actor.onnx",
+  "onnx_sha256": "cde64cc68503180a43eb6527e17f797cf3b820e7a3e666f1002cc599332f8467",
+  "source_checkpoint_sha256": "4cc0a9c16e8c2153cba8550aa455668f445bca1f166732dd3f849471280df8ad",
+  "source_config_sha256": "5c19655f2bfa1ec57a670d446737bd0941b1a99abf3df9903fd9f29c780d3a1e",
+  "input_name": "obs",
+  "input_shape": [
+    1,
+    264
+  ],
+  "input_dtype": "float32",
+  "output_name": "action",
+  "output_shape": [
+    1,
+    1
+  ],
+  "output_dtype": "float32",
+  "output_semantics": "normalized_residual_target",
+  "opset": 16,
+  "ir_version": 8,
+  "operator_counts": {
+    "Add": 13,
+    "Cast": 3,
+    "Concat": 9,
+    "Constant": 53,
+    "ConstantOfShape": 6,
+    "Conv": 6,
+    "Div": 6,
+    "GRU": 3,
+    "Gather": 4,
+    "Gemm": 2,
+    "MatMul": 1,
+    "Mul": 6,
+    "Pad": 3,
+    "Pow": 6,
+    "ReduceMean": 12,
+    "Relu": 3,
+    "Reshape": 7,
+    "Shape": 3,
+    "Slice": 3,
+    "Sqrt": 6,
+    "Squeeze": 3,
+    "Sub": 6,
+    "Tanh": 1,
+    "Transpose": 19,
+    "Unsqueeze": 3
+  },
+  "pytorch_version": "2.9.1+cu128",
+  "onnx_version": "1.23.2",
+  "onnxruntime_version": "1.32.0",
+  "validation": {
+    "actor_tensors_bitwise_equal_to_checkpoint": 44,
+    "onnx_checker_passed": true,
+    "agx_cases": 36,
+    "agx_inputs": 1152,
+    "evaluation_archives": [
+      {
+        "archive": "evaluation_agx98kg_pursuit_sparse_200k_4env",
+        "evaluation_manifest_sha256": "5cb6456f2d935b77e0f6d4708b87efde38a07d5d32cfb3246ab3eea528f854ec",
+        "evaluation_verification_sha256": "8c52e6447302cd29732dc104ad7cb22fc38c18c068ed5372afee2560cfd3e1a4"
+      }
+    ],
+    "max_agx_replay_signal_error": 0.0,
+    "synthetic_inputs": 65,
+    "max_abs_error_onnx_vs_pytorch": 1.6689300537109375e-06,
+    "max_abs_error_pytorch_vs_agx_logged_action": 0.0,
+    "abs_tolerance": 2e-05
+  },
+  "tensorrt_validation_inputs_sha256": "301859de44f37eb35692d3ce575879d65458d710c4216e77549070b3c80757d7"
+}

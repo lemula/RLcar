@@ -19,7 +19,7 @@ tracking_safety_supervisor:
     output_steering_topic: /truck/cmd_steering_angle
     output_speed_topic: /truck/cmd_speed
     start_enabled: false
-    require_emergency_topic: true
+    require_emergency_topic: false
     command_timeout: 0.25
     pose_timeout: 0.25
     max_steering_angle: 0.3490658503988659

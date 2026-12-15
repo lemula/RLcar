@@ -1,0 +1,184 @@
+{
+  "passed": true,
+  "model": "/home/zhaoshuai/workspace/RLtruck/Results/nn_model/tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env/final_model.pt",
+  "training_steps": 200000,
+  "original_steps": 20000,
+  "historical_repeat_comparison": {
+    "pid": {
+      "cases": 30,
+      "maximum_full_rmse_difference_cm": 0.0,
+      "different_completion_flags": 0
+    },
+    "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+      "cases": 30,
+      "maximum_full_rmse_difference_cm": 1.0300130626242847,
+      "different_completion_flags": 0
+    }
+  },
+  "overall": {
+    "pid": {
+      "cases": 30,
+      "completed": 24,
+      "mean_full_rmse_cm": 19.080769484000747,
+      "worst_full_rmse_cm": 37.170776408455595
+    },
+    "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+      "cases": 30,
+      "completed": 30,
+      "mean_full_rmse_cm": 2.4246146609499384,
+      "worst_full_rmse_cm": 8.13484188292966
+    },
+    "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+      "cases": 30,
+      "completed": 30,
+      "mean_full_rmse_cm": 2.1921474824854585,
+      "worst_full_rmse_cm": 6.79796969172328
+    }
+  },
+  "by_route": {
+    "pid": {
+      "1": {
+        "cases": 15,
+        "completed": 13,
+        "mean_full_rmse_cm": 7.285491715122621,
+        "worst_full_rmse_cm": 15.776802624160426
+      },
+      "2": {
+        "cases": 15,
+        "completed": 11,
+        "mean_full_rmse_cm": 30.876047252878877,
+        "worst_full_rmse_cm": 37.170776408455595
+      }
+    },
+    "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+      "1": {
+        "cases": 15,
+        "completed": 15,
+        "mean_full_rmse_cm": 0.9646569508600351,
+        "worst_full_rmse_cm": 1.349888351341809
+      },
+      "2": {
+        "cases": 15,
+        "completed": 15,
+        "mean_full_rmse_cm": 3.884572371039842,
+        "worst_full_rmse_cm": 8.13484188292966
+      }
+    },
+    "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+      "1": {
+        "cases": 15,
+        "completed": 15,
+        "mean_full_rmse_cm": 0.7450439272526737,
+        "worst_full_rmse_cm": 1.1387940190567603
+      },
+      "2": {
+        "cases": 15,
+        "completed": 15,
+        "mean_full_rmse_cm": 3.6392510377182434,
+        "worst_full_rmse_cm": 6.79796969172328
+      }
+    }
+  },
+  "by_delay": {
+    "0_0_0_0": {
+      "pid": {
+        "cases": 6,
+        "completed": 5,
+        "mean_full_rmse_cm": 13.049639461770854,
+        "worst_full_rmse_cm": 24.00650646104526
+      },
+      "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 1.1781366987492135,
+        "worst_full_rmse_cm": 2.2145240644592508
+      },
+      "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 1.1072514453031326,
+        "worst_full_rmse_cm": 1.942974979642235
+      }
+    },
+    "4_8_4_8": {
+      "pid": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 17.70967199235064,
+        "worst_full_rmse_cm": 30.449555935092363
+      },
+      "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 1.9678884746604162,
+        "worst_full_rmse_cm": 2.973711631181241
+      },
+      "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 1.760294502431193,
+        "worst_full_rmse_cm": 3.4147276625253933
+      }
+    },
+    "2_7_6_8": {
+      "pid": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 19.359827240422533,
+        "worst_full_rmse_cm": 33.972542981304116
+      },
+      "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 2.0868646863976226,
+        "worst_full_rmse_cm": 3.4060100092505414
+      },
+      "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 1.8564966621839214,
+        "worst_full_rmse_cm": 3.0229612769434246
+      }
+    },
+    "8_10_8_10": {
+      "pid": {
+        "cases": 6,
+        "completed": 3,
+        "mean_full_rmse_cm": 21.338229654206074,
+        "worst_full_rmse_cm": 37.170776408455595
+      },
+      "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 2.998135486238702,
+        "worst_full_rmse_cm": 5.83132211811451
+      },
+      "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 2.82696723946324,
+        "worst_full_rmse_cm": 5.546667919178017
+      }
+    },
+    "10_15_10_15": {
+      "pid": {
+        "cases": 6,
+        "completed": 4,
+        "mean_full_rmse_cm": 23.946479071253645,
+        "worst_full_rmse_cm": 34.65074153935391
+      },
+      "tcm_20k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 3.892047958703739,
+        "worst_full_rmse_cm": 8.13484188292966
+      },
+      "tcm_200k_agx98kg_plain_pid_pursuit_teacher_path_4env": {
+        "cases": 6,
+        "completed": 6,
+        "mean_full_rmse_cm": 3.4097275630458057,
+        "worst_full_rmse_cm": 6.79796969172328
+      }
+    }
+  }
+}

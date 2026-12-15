@@ -1,0 +1,63 @@
+{
+  "format_version": 1,
+  "model_name": "tcm_200k_agx_predictive_4env",
+  "engine_filename": "actor_fp32.plan",
+  "engine_sha256": "0d78d44e11cd96933573152ddeab2ab6bbf3272a91b5bbad00fa23b3bcf2958c",
+  "precision": "fp32",
+  "tf32": false,
+  "actor_filename": "actor.pt",
+  "actor_sha256": "91ae73379a19d723c0d1d07e7191d727ad5cf5658d15dd604d0fcce0b9d8aea4",
+  "deployment_config_sha256": "2bb45def7c9d9e222e30814f01efb5beda9080812165cc9918f877c56ca251fb",
+  "onnx_filename": "actor.onnx",
+  "onnx_sha256": "04c96dd898c15afca7cbab188d1a38addbadb8ad221f6b220251406acd2978de",
+  "onnx_export_sha256": "016ea9221d6f66f54b0bd26b443b7906aaa95260fe5e4139ac8156f7fc846874",
+  "source_checkpoint_sha256": "513d16fb1cebd75c66e8205025e73b5e00aec5d462ad15202b686ab05ad26be7",
+  "input_name": "obs",
+  "input_shape": [
+    1,
+    264
+  ],
+  "input_dtype": "float32",
+  "output_name": "action",
+  "output_shape": [
+    1,
+    1
+  ],
+  "output_dtype": "float32",
+  "output_semantics": "normalized_residual_target",
+  "tensorrt_version": "10.16.2.10",
+  "target_arch": "aarch64",
+  "target_device": "NVIDIA Jetson Orin NX Seeed recomputer classic Super",
+  "l4t_release": "# R39 (release), REVISION: 2.0, GCID: 45755727, BOARD: generic, EABI: aarch64, DATE: Mon Jun  1 09:28:48 PM UTC 2026",
+  "validation": {
+    "engine_deserialized_and_executed": true,
+    "abs_tolerance": 0.0001,
+    "max_abs_error": 2.680892944306734e-07,
+    "probes": [
+      {
+        "expected": -0.0027636983431875706,
+        "actual": -0.00276375,
+        "abs_error": 5.165681242957562e-08
+      },
+      {
+        "expected": -0.9917882680892944,
+        "actual": -0.991788,
+        "abs_error": 2.680892944306734e-07
+      },
+      {
+        "expected": 0.7416881918907166,
+        "actual": 0.741688,
+        "abs_error": 1.9189071653880063e-07
+      }
+    ]
+  },
+  "tensorrt_cli_version": "10.16.2",
+  "cuda_runtime_version": 13020,
+  "ros_validation": {
+    "sample_count": 53,
+    "max_abs_error_vs_onnx": 3.2782554626464844e-07,
+    "max_abs_error_vs_export_probes": 1.7881393432617188e-07,
+    "inference_mean_ms": 0.9885258490535392,
+    "inference_p95_ms": 1.018035600031908
+  }
+}

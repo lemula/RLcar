@@ -41,3 +41,16 @@ def test_effective_snapshot_overrides_bounds_only_and_preserves_original(tmp_pat
     finally:
         Path(filename).unlink()
     assert resolved_delay_file(str(original)) == str(original)
+
+
+def test_hold_override_is_saved_in_effective_profile(tmp_path):
+    original = tmp_path / 'original.yaml'
+    original.write_text('vehicle_delay:\n  ros__parameters:\n    sample_period: 0.05\n')
+    effective = Path(resolved_delay_file(str(original), odom_hold_timeout='1.0'))
+    try:
+        assert delay_parameters(effective)['odom_hold_timeout'] == 1.0
+        assert delay_parameters(original)['odom_hold_timeout'] == 0.0
+        with pytest.raises(ValueError, match='between 0 and 1.00'):
+            resolved_delay_file(str(original), odom_hold_timeout='1.01')
+    finally:
+        effective.unlink()

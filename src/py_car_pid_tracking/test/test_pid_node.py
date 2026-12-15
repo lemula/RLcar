@@ -24,7 +24,7 @@ def node(tmp_path):
                     '  - {x: 0.0, y: 0.0}\n  - {x: 4.0, y: 0.0}\n')
     rclpy.init(args=['--ros-args', '-p', f'path_file:={path}'])
     value = PidTrackingNode()
-    for name in ['steering_pub', 'speed_pub', 'valid_pub', 'state_pub', 'physical_pub']:
+    for name in ['steering_pub', 'speed_pub', 'valid_pub', 'state_pub', 'physical_pub', 'goal_pub']:
         setattr(value, name, Sink())
     yield value
     value.destroy_node()
@@ -140,12 +140,75 @@ def test_deliberate_delay_age_budget_does_not_extend_receive_watchdog(node):
 
 def test_delayed_state_still_has_a_finite_source_age_budget(node):
     node.max_pose_age = 0.65
+    node.check_cached_pose_age = False
     message = pose(node)
     stamp = node.get_clock().now().nanoseconds - 800_000_000
     message.header.stamp.sec = stamp // 10**9
     message.header.stamp.nanosec = stamp % 10**9
     node.odom_callback(message)
     assert node.current_pose is None
+
+
+def test_delayed_cache_does_not_override_receive_watchdog(node):
+    node.max_pose_age = 0.8
+    node.pose_timeout = 2.5
+    node.check_cached_pose_age = False
+    node.odom_callback(pose(node))
+    node.valid_callback(Bool(data=True))
+    node.last_source_stamp -= 900_000_000
+    assert node.inputs_ready(time.monotonic()) == (True, 'ready')
+    node.last_pose_time -= 2.6
+    assert node.inputs_ready(time.monotonic()) == (False, 'odometry receive timeout')
+
+
+@pytest.mark.parametrize('x, yaw, reason, valid', [
+    (0.0, 0.0, 'ready_to_enable', True),
+    (0.35, 0.0, 'start position/heading is not aligned', False),
+    (0.0, 0.3, 'start position/heading is not aligned', False),
+])
+def test_delayed_pid_emits_zero_before_enable(node, x, yaw, reason, valid):
+    node.require_safety_enabled = True
+    node.output_enabled = True
+    node.max_start_distance = 0.3
+    node.max_start_heading_error = math.radians(15)
+    node.safety_callback(Bool(data=False))
+    node.odom_callback(pose(node, x=x, y=0.0, yaw=yaw))
+    node.valid_callback(Bool(data=True))
+    node.control_loop()
+    assert node.reason == reason
+    assert node.valid_pub.values[-1].data is valid
+    assert node.speed_pub.values[-1].data == 0
+    assert node.steering_pub.values[-1].data == 0
+
+
+def test_delayed_pid_disables_commands_when_safety_heartbeat_expires(node):
+    node.require_safety_enabled = True
+    node.output_enabled = True
+    node.safety_callback(Bool(data=True))
+    node.last_safety_time -= 1.0
+    node.odom_callback(pose(node))
+    node.valid_callback(Bool(data=True))
+    node.control_loop()
+    assert node.reason == 'safety heartbeat timeout'
+    assert not node.valid_pub.values[-1].data
+    assert node.speed_pub.values[-1].data == 0
+    assert node.steering_pub.values[-1].data == 0
+
+
+def test_delayed_pid_keeps_reporting_goal_and_zero_after_pose_loss(node):
+    node.require_safety_enabled = True
+    node.output_enabled = True
+    node.safety_callback(Bool(data=True))
+    node.odom_callback(pose(node, x=3.92, y=0.0, yaw=0.0))
+    node.valid_callback(Bool(data=True))
+    node.control_loop()
+    node.current_pose = None
+    node.control_loop()
+    assert node.reason == 'goal_reached'
+    assert [msg.data for msg in node.goal_pub.values] == [True, True]
+    assert [msg.data for msg in node.valid_pub.values] == [False, False]
+    assert [msg.data for msg in node.speed_pub.values] == [0.0, 0.0]
+    assert [msg.data for msg in node.steering_pub.values] == [0.0, 0.0]
 
 
 def test_intentional_hold_requires_a_live_relay_heartbeat(node):

@@ -1,0 +1,80 @@
+{
+  "format_version": 1,
+  "model_name": "tcm_200k_agx_98kg_delay30_randomized_8env",
+  "actor_filename": "actor.pt",
+  "actor_sha256": "77bf760c6ab9ee6d65cd87dccfd46bd9e07ecf9605f10181bc1fea7989c47190",
+  "deployment_config_sha256": "2f85017cccc46d45e5127cc68143a0e77f3a4abe2f1d6af8d683c26bc538a957",
+  "onnx_filename": "actor.onnx",
+  "onnx_sha256": "a7ca565fadac3663ae9c74475bb91c1bd7318f44f6f6b729fb5b70c4d93cfdcc",
+  "source_checkpoint_sha256": "3d04d05b1bd0421ffca5839d7b2765b2b8716d599c04b2e587b7a5851fbe25a0",
+  "source_config_sha256": "7e8c24a51705bed47c9e344678459675fb080dcde100b6815f9c529de18d460c",
+  "input_name": "obs",
+  "input_shape": [
+    1,
+    264
+  ],
+  "input_dtype": "float32",
+  "output_name": "action",
+  "output_shape": [
+    1,
+    1
+  ],
+  "output_dtype": "float32",
+  "output_semantics": "normalized_residual_target",
+  "opset": 16,
+  "ir_version": 8,
+  "operator_counts": {
+    "Add": 13,
+    "Cast": 3,
+    "Concat": 9,
+    "Constant": 53,
+    "ConstantOfShape": 6,
+    "Conv": 6,
+    "Div": 6,
+    "GRU": 3,
+    "Gather": 4,
+    "Gemm": 2,
+    "MatMul": 1,
+    "Mul": 6,
+    "Pad": 3,
+    "Pow": 6,
+    "ReduceMean": 12,
+    "Relu": 3,
+    "Reshape": 7,
+    "Shape": 3,
+    "Slice": 3,
+    "Sqrt": 6,
+    "Squeeze": 3,
+    "Sub": 6,
+    "Tanh": 1,
+    "Transpose": 19,
+    "Unsqueeze": 3
+  },
+  "pytorch_version": "2.9.1+cu128",
+  "onnx_version": "1.23.2",
+  "onnxruntime_version": "1.32.0",
+  "validation": {
+    "actor_tensors_bitwise_equal_to_checkpoint": 44,
+    "onnx_checker_passed": true,
+    "agx_cases": 56,
+    "agx_inputs": 1792,
+    "evaluation_archives": [
+      {
+        "archive": "agx200k_30delay_suiji",
+        "evaluation_manifest_sha256": "7e9df5b54c6c7d1849de2b7225158333ebb971b91f9c982e25c94ce20b113d44",
+        "evaluation_verification_sha256": "c82d9ddb5d89ceb56bdddb6d699e21e976708fae7af86cdc37ccf061b89fb895"
+      },
+      {
+        "archive": "evaluation_agx98kg_predictive_delay30_200k_8env",
+        "evaluation_manifest_sha256": "b32186aba5ed7b8896663a2f7438c375f5c3a283cf2f47a671929629bf56fc63",
+        "evaluation_verification_sha256": "9da268d9e3e2c62fa0c7b23685469e2b4be7459ce68055bc620ede1fb33b1adb"
+      }
+    ],
+    "max_agx_replay_signal_error": 0.0,
+    "synthetic_inputs": 65,
+    "max_abs_error_onnx_vs_pytorch": 1.1324882507324219e-06,
+    "max_abs_error_pytorch_vs_agx_logged_action": 0.0,
+    "abs_tolerance": 2e-05
+  },
+  "tensorrt_validation_inputs_sha256": "02e31722badf6a3deaad8dee8a33f9380a7219ab531729657b938c9ceca44f2d"
+}

@@ -1,3 +1,4 @@
+import json
 import math
 import time
 
@@ -5,10 +6,14 @@ from nav_msgs.msg import Odometry
 import numpy as np
 import pytest
 import rclpy
+from rclpy.duration import Duration
 from std_msgs.msg import Bool, Float32
 
 from sac_residual_tracking.pure_pursuit_node import PurePursuitSacNode
-from sac_residual_tracking.history_target.observations import FEATURE_SCALES
+from sac_residual_tracking.history_target.observations import (
+    FEATURE_NAMES, FEATURE_SCALES, PATH_FEATURE_NAMES, PATH_FEATURE_SCALES,
+    PATH_TARGET_PROTOCOL, ObservationHistory, path_observation_features,
+)
 from py_car_pid_tracking.controller import PreviewPidTracker, PidSettings
 from truck_path_tracking.path_utils import Waypoint
 from truck_path_tracking.tracking_errors import PreviewErrorTracker
@@ -24,13 +29,34 @@ class Policy:
     def close(self): pass
 
 
+class PathPolicy(Policy):
+    def __init__(self, *args, allow_path_history):
+        assert allow_path_history
+        self.protocol = PATH_TARGET_PROTOCOL
+        self.feature_names = FEATURE_NAMES + PATH_FEATURE_NAMES
+        self.history = ObservationHistory(32, path_target=True)
+
+    def act(self, observation):
+        assert observation.shape == (512,)
+        return super().act(observation)
+
+
 @pytest.fixture
-def node(tmp_path):
+def node(tmp_path, request, monkeypatch):
     path = tmp_path/'path.yaml'
-    path.write_text('frame_id: mocap_world\nwaypoints:\n - {x: 0., y: 0.}\n - {x: 4., y: 0.}\n')
+    path_target = getattr(request, 'param', None) == PATH_TARGET_PROTOCOL
+    waypoints = ' - {x: 0., y: 0.}\n - {x: 4., y: 0.}\n'
+    model_args = []
+    if path_target:
+        from sac_residual_tracking import history_adapter
+        monkeypatch.setattr(history_adapter, 'HistoryTargetPolicy', PathPolicy)
+        waypoints = (' - {x: 0., y: 0.}\n - {x: 0.4, y: 0.}\n - {x: 1., y: 0.12}\n'
+                     ' - {x: 1.6, y: 0.12}\n - {x: 4., y: 0.2}\n')
+        model_args = ['-p', 'compensation_enabled:=true', '-p', 'max_pose_age:=0.85']
+    path.write_text('frame_id: mocap_world\nwaypoints:\n' + waypoints)
     rclpy.init(args=['--ros-args', '-p', 'path_file:='+str(path),
                     '-p', 'output_enabled:=false', '-p', 'steering_sign:=-1.0',
-                    '-p', 'control_rate:=20.0'])
+                    '-p', 'control_rate:=20.0', *model_args])
     n = PurePursuitSacNode()
     for key in ['raw_steering_pub', 'raw_speed_pub', 'valid_pub', 'observation_pub',
                 'residual_pub', 'rl_status_pub', 'heading_error_pub', 'preview_error_pub']:
@@ -40,10 +66,10 @@ def node(tmp_path):
     rclpy.shutdown()
 
 
-def feed(n, x=0., y=.1, yaw=.1):
+def feed(n, x=0., y=.1, yaw=.1, age_s=0.):
     m = Odometry()
     m.header.frame_id, m.child_frame_id = 'mocap_world', 'rear_axle'
-    m.header.stamp = n.get_clock().now().to_msg()
+    m.header.stamp = (n.get_clock().now() - Duration(seconds=age_s)).to_msg()
     m.pose.pose.position.x, m.pose.pose.position.y = x, y
     m.pose.pose.orientation.z, m.pose.pose.orientation.w = math.sin(yaw/2), math.cos(yaw/2)
     m.twist.twist.linear.x, m.twist.twist.angular.z = .2, .03
@@ -68,6 +94,36 @@ def test_observation_contains_errors_and_correct_sign_once(node):
     assert np.allclose(obs, obs[0])
     assert node.raw_speed_pub.values[-1].data == 0.
     assert not node.valid_pub.values[-1].data
+
+
+@pytest.mark.parametrize('node', [PATH_TARGET_PROTOCOL], indirect=True)
+def test_path_target_uses_delayed_preview_path_and_reports_model_shape(node):
+    feed(node, age_s=.4)
+    node.control_loop()
+    assert node.reason == 'preview_only: motion output disabled'
+    obs = np.asarray(node.observation_pub.values[-1].data).reshape(32, 16)
+    assert np.allclose(obs, obs[0])
+    pid = PreviewPidTracker(node.waypoints, PidSettings())
+    result = pid.update(0., .1, .1, .05, False)
+    frame = obs[-1] * (FEATURE_SCALES + PATH_FEATURE_SCALES)
+    expected = path_observation_features(pid.path, result.error.path_index, .4)
+    assert frame[11] == pytest.approx(.4, abs=.05)
+    assert frame[12:] == pytest.approx(expected[1:])
+    assert frame[10] == pytest.approx(math.radians(node.base_deg))
+    assert node.fused_deg == pytest.approx(node.base_deg + .1)
+    assert node.raw_steering_pub.values[-1].data == 0.
+    assert node.raw_speed_pub.values[-1].data == 0.
+
+    node.publish_status()
+    status = json.loads(node.rl_status_pub.values[-1].data)
+    assert status['model_loaded']
+    assert status['model_protocol'] == PATH_TARGET_PROTOCOL
+    assert status['window_len'] == 32
+    assert status['observation_dim'] == 512
+    assert status['feature_order'] == list(FEATURE_NAMES + PATH_FEATURE_NAMES)
+
+    node.safety_callback(Bool(data=True))
+    assert not node.policy.history.history
 
 
 def test_fused_residual_precedes_safety_and_sign_conversion(node):

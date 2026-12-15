@@ -1,12 +1,15 @@
 import time
 from dataclasses import replace
+from types import SimpleNamespace
 
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
+from rclpy.time import Time
 from std_msgs.msg import Bool, Float32
 
 from vehicle_delay.delay_node import VehicleDelayNode
+from vehicle_delay import delay_node
 
 
 class Sink:
@@ -207,3 +210,162 @@ def test_resolved_topic_aliases_cannot_create_feedback_loops(parameter,value):
             VehicleDelayNode()
     finally:
         rclpy.shutdown()
+
+
+@pytest.fixture
+def moving_with_hold(monkeypatch):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(delay_node, 'time', SimpleNamespace(monotonic=lambda: clock.now))
+    rclpy.init(args=['--ros-args', '-p', 'odom_hold_timeout:=0.25',
+                    '-p', 'state_lower_steps:=8', '-p', 'state_upper_steps:=9',
+                    '-p', 'control_lower_steps:=8', '-p', 'control_upper_steps:=9'])
+    tracker = VehicleDelayNode()
+    tracker.get_clock = lambda: SimpleNamespace(
+        now=lambda: Time(nanoseconds=round(clock.now * 1e9)))
+    for name in ('odom_pub', 'speed_pub', 'state_valid_pub', 'steering_pub',
+                 'throttle_pub', 'status_pub'):
+        setattr(tracker, name, Sink())
+    try:
+        for index in range(24):
+            clock.now += .05
+            feed(tracker, index, steering=.17)
+            tracker.tick()
+        assert tracker.throttle_pub.values[-1].data == pytest.approx(.15)
+        yield tracker, clock
+    finally:
+        tracker.destroy_node()
+        rclpy.shutdown()
+
+
+def live_commands(tracker, steering=.3, throttle=.15):
+    tracker.controller_callback(Bool(data=True))
+    tracker.safety_callback(Bool(data=True))
+    tracker.steering_callback(Float32(data=steering))
+    tracker.throttle_callback(Float32(data=throttle))
+
+
+def test_short_gap_holds_executed_pair_without_refilling_both_queues(moving_with_hold):
+    tracker, clock = moving_with_hold
+    count = len(tracker.odom_pub.values)
+    start = len(tracker.throttle_pub.values)
+    steering_at_gap = tracker.steering_pub.values[-1].data
+    clock.now += .05
+    tracker.localization_callback(Bool(data=False))
+    tracker.tick()
+    assert tracker.steering_pub.values[-1].data == steering_at_gap
+    assert not tracker.state_valid_pub.values[-1].data
+    clock.now += .05
+    live_commands(tracker)
+    tracker.tick()
+    assert len(tracker.odom_pub.values) == count
+    assert tracker.hold_started is not None
+    clock.now += .05
+    tracker.localization_callback(Bool(data=True))
+    for index in range(12):
+        feed(tracker, 60 + index, steering=.3)
+        tracker.tick()
+        clock.now += .05
+    assert tracker.hold_started is None
+    assert len(tracker.odom_pub.values) > count
+    assert tracker.steering_pub.values[-1].data == pytest.approx(.3)
+    assert all(msg.data == pytest.approx(.15) for msg in tracker.throttle_pub.values[start:])
+
+
+def test_repeated_invalid_flags_cannot_renew_hold(moving_with_hold):
+    tracker, clock = moving_with_hold
+    clock.now += .03
+    tracker.localization_callback(Bool(data=False))
+    original = tracker.hold_started
+    assert original is not None
+    for _ in range(6):
+        clock.now += .05
+        live_commands(tracker)
+        tracker.localization_callback(Bool(data=False))
+        tracker.tick()
+    assert tracker.hold_started is None
+    assert tracker.last_executed is None
+    assert not tracker.command.ready
+    assert tracker.throttle_pub.values[-1].data == 0.
+
+
+@pytest.mark.parametrize('callback,message', [
+    ('emergency_callback', Bool(data=True)),
+    ('goal_callback', Bool(data=True)),
+    ('safety_callback', Bool(data=False)),
+    ('controller_callback', Bool(data=False)),
+    ('throttle_callback', Float32(data=0.)),
+    ('steering_callback', Float32(data=float('nan'))),
+])
+def test_hard_stop_immediately_cancels_active_hold(moving_with_hold, callback, message):
+    tracker, clock = moving_with_hold
+    clock.now += .05
+    tracker.localization_callback(Bool(data=False))
+    assert tracker.hold_started is not None
+    getattr(tracker, callback)(message)
+    assert tracker.hold_started is None
+    assert tracker.last_executed is None
+    assert tracker.steering_pub.values[-1].data == 0.
+    assert tracker.throttle_pub.values[-1].data == 0.
+
+
+def test_expired_safety_heartbeat_cancels_hold(moving_with_hold):
+    tracker, clock = moving_with_hold
+    clock.now += .05
+    tracker.localization_callback(Bool(data=False))
+    assert tracker.hold_started is not None
+    tracker.flag_times['safety'] = clock.now - tracker.timeout - .01
+    tracker.tick()
+    assert tracker.throttle_pub.values[-1].data == 0.
+    assert tracker.hold_started is None
+
+
+def test_malformed_odometry_ends_hold_even_when_localization_false(moving_with_hold):
+    tracker, clock = moving_with_hold
+    clock.now += .05
+    tracker.localization_callback(Bool(data=False))
+    assert tracker.hold_started is not None
+    message = state(tracker)
+    message.twist.twist.linear.y = float('nan')
+    tracker.state_callback(message)
+    assert tracker.throttle_pub.values[-1].data == 0.
+    assert tracker.hold_started is None
+
+
+def test_invalidity_callback_cannot_bypass_overdue_relay_timer(moving_with_hold):
+    tracker, clock = moving_with_hold
+    tracker.last_tick = clock.now - tracker.params['max_timer_gap'] - .01
+    tracker.localization_callback(Bool(data=False))
+    assert tracker.throttle_pub.values[-1].data == 0.
+    assert tracker.hold_started is None
+
+
+def test_throttle_cannot_rise_during_hold_after_positive_reduction(moving_with_hold):
+    tracker, clock = moving_with_hold
+    clock.now += .05
+    tracker.localization_callback(Bool(data=False))
+    assert tracker.hold_started is not None
+    clock.now += .05
+    live_commands(tracker, throttle=.10)
+    tracker.tick()
+    assert tracker.throttle_pub.values[-1].data == pytest.approx(.10)
+    clock.now += .05
+    live_commands(tracker, throttle=.15)
+    tracker.tick()
+    assert tracker.throttle_pub.values[-1].data == pytest.approx(.10)
+
+
+def test_recent_accepted_pose_required_to_hold_when_stream_goes_silent(moving_with_hold):
+    tracker, clock = moving_with_hold
+    for _ in range(6):
+        clock.now += .05
+        live_commands(tracker)
+        tracker.tick()
+    assert tracker.throttle_pub.values[-1].data == pytest.approx(.15)
+    assert tracker.hold_started is not None
+    assert not tracker.state_valid_pub.values[-1].data
+    for _ in range(5):
+        clock.now += .05
+        live_commands(tracker)
+        tracker.tick()
+    assert tracker.throttle_pub.values[-1].data == 0.
+    assert tracker.hold_started is None

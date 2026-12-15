@@ -27,21 +27,20 @@ state_receive -> /vehicle/odometry ---------------------> 原安全监督
                          |
                          +-> 状态时延 -> /delay/vehicle/odometry -> PID
 
-PID -> 原安全监督 -> /truck/cmd_steering_angle -> 控制时延
-                                                        |
-fixed_throttle -> /truck/cmd_throttle -------------------+-> /delay/actuation/* -> 串口桥
+PID -> 原安全监督 -> /truck/cmd_steering_angle -> 控制时延 -> /delay/actuation/steering_angle -> 串口桥
+原安全监督 -> /truck/cmd_speed -> fixed_throttle -> /truck/cmd_throttle ---------------------> 串口桥
 ```
 
-默认只延迟转向，保持与 py_car 中“速度指令不经过转向时延”的分工一致；固定油门仍为 PID 包配置的 0.15。`delay_throttle=true` 时可显式选择对采样后的转角/油门组合一起延迟。两个来源本来是异步 Float32，因此组合只是同一采样时刻的最新值，不声称它们原生同步或带有源生成时间戳。
+默认对里程计和转向加入时延，串口桥和实验记录直接读取经过安全监督门控的固定油门 /truck/cmd_throttle。固定油门默认 0.15。`delay_throttle=true` 时，串口桥和实验记录改用延迟后的油门 /delay/actuation/throttle。两个来源本来是异步 Float32，因此组合只是同一采样时刻的最新值，不声称它们原生同步或带有源生成时间戳。
 
 ## 状态新鲜度和停止行为
 
 - 保留原始 Odometry header，不重新盖时间戳，不生成虚构初始状态。
 - 缓存未暖机时状态无效；时延增加而重复选中同一帧时，不重复发布旧帧为新数据。
-- 延迟 PID 使用显式 `max_pose_age` 允许预算，并启用 `allow_state_hold`；原时间戳仍有上限，延迟器有效性心跳仍受原 `pose_timeout` 约束。
-- 原安全监督仍看未加人工时延的原始定位及有效性；实际来源断流检查没有扩展为“实验时延”。
+- 延迟 PID 和延迟纯跟踪按同一预算校验新到位姿的时间戳。已接收位姿按接收超时及有效性心跳继续检查，待使能时还检查轨迹起点的距离和航向。
+- 安全监督直接检查原始定位及有效性。PID 时延入口与纯跟踪共用定位超时（默认 2.50 s），默认允许外部急停话题没有心跳。收到急停消息仍会停车，软件急停和硬件反馈门控继续生效。
 - 急停、目标到达、控制器无效、安全监督禁用、零/非法油门立即清空控制缓存并输出零。
-- 原定位短暂失效时立即输出零并暂停状态/转向缓存；在 `input_timeout`（默认 0.25 s）内恢复后，收到新原始状态和控制输入即可继续。失效超过该时限或恢复后没有新状态时清空缓存。
+- 原定位短暂失效时按 `odom_hold_timeout` 和指令时效管理执行输出，详见下文的短时里程计断流行为。
 - 初次运行及需要清缓存的停止恢复后，重新暖机；过期的延迟转向命令不重放。
 - 串口仍由唯一的原串口桥持有；集成入口给桥设置独立的 `execution_timeout`（默认 0.25 s）检测中继中断。
 
@@ -64,15 +63,14 @@ source ./setup_env.sh
 ros2 launch vehicle_delay pid_tracking_delay.launch.py
 ```
 
-两个通道都使用 4～8 步：
+状态和转向都使用 8～9 步，里程计断流保持上限为 1 s：
 
 ```bash
 ros2 launch vehicle_delay pid_tracking_delay.launch.py \
-  delay_params_file:=/home/orin24/RLcar/src/vehicle_delay/config/delay_4_8.yaml \
-  path_file:=/home/orin24/RLcar/data/recorded_path.yaml
+  near_zero_delay:=8,9,8,9 odom_hold_timeout:=1.0
 ```
 
-需先有该实际路径文件；当前 PID 包缺少默认占位路径，必须显式传入存在且坐标正确的 path_file。两个入口都保持预览模式，不发送非零控制。后续真正输出仍需显式打开 PID 输出、真实串口并使能既有安全监督，本次没有执行这些操作。
+默认路线是局部坐标系的 `lane_change`，自定义路线可用 `path_file`。带时延 PID 的横向预瞄误差停车阈值默认为 `0.70 m`，运行值见控制器状态的 `max_preview_error_m`。以上启动均使用预览模式。
 
 该入口已包含 PID 和接收链，不能同时再启动原 PID/接收 launch。`params_file`、`state_params_file`、`actuation_params_file` 及 PID 的常用显式参数均可传入；原固定油门和增益不会因加入时延而改动。
 
@@ -124,11 +122,13 @@ delay_world.yaml 为零步世界模式；delay_4_8_world.yaml 为4～8步世界�
 live safety supervisor, fixed throttle, two delay channels and one optional
 STM32 bridge. Raw `/vehicle/odometry` and raw localization validity remain the
 safety inputs. The controller reads delayed local odometry and the serial
-bridge reads delayed post-safety steering. With `delay_throttle: false`,
-throttle is not intentionally delayed, but the bridge and recorder receive it
-through the relay safety gate. Both
-steering and throttle go to zero during invalid localization or buffer warmup.
-With `delay_throttle: true`, the relay delays both steering and throttle.
+bridge reads delayed post-safety steering. With `delay_throttle: false`, the
+bridge and recorder use the safety-gated fixed-throttle topic directly. The
+relay can output zero steering during an outage or while a buffer fills. The
+vehicle can still have drive throttle during that interval if the supervisor
+permits motion, including before the first delayed steering command arrives.
+With `delay_throttle: true`, the relay delays both steering and throttle, and
+the bridge and recorder use its throttle output.
 The launch checks topic wiring and retains the ADC feedback, firmware,
 connection and localization gates.
 This launch allows tracking without a fresh /truck/emergency_stop heartbeat.
@@ -139,8 +139,8 @@ The delay period is 0.05 s. With `delay_4_8.yaml`, each channel requests a
 random 4-8 steps (0.20-0.40 s). The controller runs at 20 Hz and accepts the
 original delayed timestamp within the relay's bounded age plus two periods
 when each message arrives. The pure pursuit delay launch disables the
-cached-pose age check in the control loop. The relay immediately zeros both outputs on invalid localization while
-retaining delay history for at most `input_timeout` (default 0.25 s). It
+cached-pose age check in the control loop. See the odometry hold settings below
+for short gaps after a valid execution command. The relay
 requires a fresh source state after recovery. Longer loss and other safety
 faults clear the buffers. Delayed commands beyond the bounded age budget are
 discarded, and the serial bridge zeros both outputs on stale input.
@@ -202,3 +202,17 @@ budget and recorder, so the experiment saves effective bounds rather than
 only the original profile. Keep snapshots for experiment provenance.
 Invalid tuple length, nonintegers, negative/reversed bounds, or upper bounds
 above 2000 are rejected before controller startup.
+
+## 短时里程计断流
+
+`pid_tracking_delay.launch.py`、`pure_pursuit_delay.launch.py` 和
+`pure_pursuit_sac_delay.launch.py` 默认使用
+`odom_hold_timeout:=1.0`，允许范围为 0～1.0 s。这个参数是保持窗口的上限，
+现有状态、指令时效和安全条件可能更早结束保持。短时缺少里程计时，延迟桥继续发送最近一次已发往
+执行链的转向和油门，同时如实报告状态无效。收到可接续的新状态后恢复延迟队列。保持期间
+仍检查控制器和安全监督心跳、上游转向和油门时效及已选指令年龄。急停、终点、
+安全失能、控制器失效和零油门请求立即归零。保持到期也会归零并清空旧队列。
+车辆尚未收到过可执行的非零油门时不会进入保持。PID 和纯跟踪默认直通的油门由安全监督、固定油门控制器及串口指令看门狗管理。
+
+`odom_hold_timeout:=0.0` 恢复定位失效即归零。`/delay/status` 提供
+`odom_hold_active`、`odom_hold_age_s` 和各通道状态。

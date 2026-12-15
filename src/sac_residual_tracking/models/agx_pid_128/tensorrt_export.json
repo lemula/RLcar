@@ -1,0 +1,66 @@
+{
+  "format_version": 1,
+  "model_name": "tcm_pid_path_200k_128",
+  "engine_filename": "actor_fp32.plan",
+  "engine_sha256": "59f6866ef68ac7ea3241da206873383f61aee71b0aed5712cab3b1f3cf2886c1",
+  "precision": "fp32",
+  "tf32": false,
+  "actor_filename": "actor.pt",
+  "actor_sha256": "1b016e2e0e59bf93d0f6894b6c19ee8864d51a0eb847f3f12c0a3a445c6b1d4b",
+  "deployment_config_sha256": "d589563654f4002210e192d6a8c503ebb59e455390913b62956f7e5424b531f6",
+  "onnx_filename": "actor.onnx",
+  "onnx_sha256": "7ab5feb2d209140d6cfb60dbe4445bb5a936b0e489a12320cf35accb45fe499e",
+  "onnx_export_sha256": "4f049c7caf9c44d9fb1f11cb572ec249d56d52f9d9db8003d2558ab2b1b5498c",
+  "source_checkpoint_sha256": "99dd4ed2845d7a0738f726fe8bb0652efcc999f4541353fe0862294088caffda",
+  "input_name": "obs",
+  "input_shape": [
+    1,
+    512
+  ],
+  "input_dtype": "float32",
+  "output_name": "action",
+  "output_shape": [
+    1,
+    1
+  ],
+  "output_dtype": "float32",
+  "output_semantics": "normalized_residual_target",
+  "tensorrt_version": "10.16.2.10",
+  "target_arch": "aarch64",
+  "target_device": "NVIDIA Jetson Orin NX Seeed recomputer classic Super",
+  "l4t_release": "# R39 (release), REVISION: 2.0, GCID: 45755727, BOARD: generic, EABI: aarch64, DATE: Mon Jun  1 09:28:48 PM UTC 2026",
+  "validation": {
+    "engine_deserialized_and_executed": true,
+    "abs_tolerance": 0.0001,
+    "max_abs_error": 5.299720764462279e-07,
+    "probes": [
+      {
+        "expected": 0.16646374762058258,
+        "actual": 0.166464,
+        "abs_error": 2.523794174202898e-07
+      },
+      {
+        "expected": -0.6558595299720764,
+        "actual": -0.655859,
+        "abs_error": 5.299720764462279e-07
+      },
+      {
+        "expected": 0.3922893702983856,
+        "actual": 0.392289,
+        "abs_error": 3.702983856213038e-07
+      },
+      {
+        "expected": 0.027059299871325493,
+        "actual": 0.0270593,
+        "abs_error": 1.2867450854825435e-10
+      },
+      {
+        "expected": -0.02749999426305294,
+        "actual": -0.0275,
+        "abs_error": 5.7369470597701255e-09
+      }
+    ]
+  },
+  "tensorrt_cli_version": "10.16.2",
+  "cuda_runtime_version": 13020
+}

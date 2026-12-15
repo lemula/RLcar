@@ -23,7 +23,7 @@ def test_profile_layers_have_matching_command_limits_and_keep_hardware_gates():
     serial = document['stm32_serial_bridge']['ros__parameters']
     assert safety['max_steering_angle'] == pytest.approx(math.radians(pid['steer_limit_deg']))
     assert serial['max_steering_deg'] == pid['steer_limit_deg']
-    assert safety['require_emergency_topic']
+    assert safety['require_emergency_topic'] is False
     for key in ['require_steering_feedback', 'require_stm32_connection', 'require_localization_valid']:
         assert safety[key]
     assert safety['required_firmware_id'] == 'cmd-zgt6-tft-adc-4'
@@ -32,7 +32,21 @@ def test_profile_layers_have_matching_command_limits_and_keep_hardware_gates():
     assert Path(pid['path_file']).is_file()
 
 
-def test_default_mode_cannot_remove_external_emergency_requirement():
+def test_lane_change_localization_timeouts_match_pure_pursuit():
+    document, pid, _ = profiles()
+    path = Path(get_package_share_directory('truck_path_tracking'))
+    with (path / 'config' / 'pure_pursuit_lane_change.yaml').open() as stream:
+        pursuit = yaml.safe_load(stream)
+    safety = document['tracking_safety_supervisor']['ros__parameters']
+    pursuit_controller = pursuit['pure_pursuit_controller']['ros__parameters']
+    pursuit_safety = pursuit['tracking_safety_supervisor']['ros__parameters']
+    for name in ('pose_timeout', 'localization_valid_timeout'):
+        assert pid[name] == pursuit_controller[name]
+        assert safety[name] == pursuit_safety[name]
+    assert safety['command_timeout'] == pursuit_safety['command_timeout']
+
+
+def test_default_launch_preserves_profile_emergency_setting():
     document, pid, source = profiles()
     safety = document['tracking_safety_supervisor']['ros__parameters']
     assert safety_overrides('false', 'false', pid, source, safety) == {'start_enabled': False}

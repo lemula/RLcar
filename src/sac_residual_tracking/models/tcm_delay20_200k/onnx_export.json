@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "source_actor_sha256": "1006fe44883ffdbafff2221c5c244976116757f43e8dd23e86f8d7ba444f9fe3",
+  "onnx_sha256": "d0ed0953ef206e59dbb21ec2b8df342b3ae6870fd20f8d527a380ef6a6c9f3f6",
+  "input_name": "observation",
+  "mean_output_name": "mean",
+  "fixed_input_shape": [
+    1,
+    264
+  ],
+  "opset_version": 17,
+  "export_torch_version": "2.8.0+cpu",
+  "max_normalized_action_difference_50_random_inputs": 5.21540641784668e-07,
+  "source_normalized_onnx_sha256": "b838c829c2e4c3cc085adfe87e9a12aeecbe4b5d1eeef3ef84bef5f17bbcc766",
+  "max_difference_from_source_normalized_onnx": 6.854534149169922e-07,
+  "validation_sample_count": 53
+}

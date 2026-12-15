@@ -1,8 +1,13 @@
 """Installed actor and a zero-motion ROS cycle with the real ONNX model."""
 
 import hashlib
+import json
 from pathlib import Path
 import shutil
+import sys
+from types import SimpleNamespace
+
+import numpy as np
 
 from ament_index_python.packages import get_package_share_directory
 from nav_msgs.msg import Odometry
@@ -96,3 +101,44 @@ def test_real_actor_ros_preview_keeps_zero_motion(tmp_path, backend):
     finally:
         node.destroy_node()
         rclpy.shutdown()
+
+
+def test_native_onnx_action_is_scaled_without_a_second_tanh(tmp_path, monkeypatch):
+    installed = Path(get_package_share_directory('sac_residual_tracking')) / 'models/history11_anchor_30k_r4'
+    for name in ('actor.pt', 'deployment_config.json'):
+        shutil.copy2(installed / name, tmp_path / name)
+    deployment = (tmp_path / 'deployment_config.json').read_bytes()
+    model = b'ONNX session is stubbed for this contract test'
+    (tmp_path / 'actor.onnx').write_bytes(model)
+    export = {
+        'format_version': 1,
+        'actor_sha256': json.loads(deployment)['actor_sha256'],
+        'deployment_config_sha256': hashlib.sha256(deployment).hexdigest(),
+        'onnx_sha256': hashlib.sha256(model).hexdigest(),
+        'input_name': 'obs', 'input_shape': [1, 264], 'input_dtype': 'float32',
+        'output_name': 'action', 'output_shape': [1, 1], 'output_dtype': 'float32',
+        'output_semantics': 'normalized_residual_target',
+    }
+    metadata = tmp_path / 'onnx_export.json'
+    metadata.write_text(json.dumps(export))
+
+    class ActionSession:
+        def get_inputs(self):
+            return [SimpleNamespace(name='obs', shape=[1, 264], type='tensor(float)')]
+
+        def get_outputs(self):
+            return [SimpleNamespace(name='action', shape=[1, 1], type='tensor(float)')]
+
+        def run(self, names, inputs):
+            assert names == ['action'] and inputs['obs'].shape == (1, 264)
+            return [np.array([[0.8]], dtype=np.float32)]
+
+    monkeypatch.setitem(sys.modules, 'onnxruntime', SimpleNamespace(
+        SessionOptions=SimpleNamespace,
+        InferenceSession=lambda *args, **kwargs: ActionSession(),
+    ))
+    policy = HistoryTargetPolicy(tmp_path, .05, .50, 20., 2., .1, backend='onnx')
+    assert policy.act(np.zeros(264)) == pytest.approx(16.0)
+    metadata.write_text(json.dumps(dict(export, deployment_config_sha256='invalid')))
+    with pytest.raises(ValueError, match='ONNX export/checkpoint provenance mismatch'):
+        HistoryTargetPolicy(tmp_path, .05, .50, 20., 2., .1, backend='onnx')

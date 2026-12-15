@@ -5,7 +5,10 @@ import math
 import yaml
 
 from .core import DelaySpec
-from .settings import DEFAULTS
+from .settings import DEFAULTS, checked_odom_hold_timeout
+
+
+DELAYED_PID_MAX_PREVIEW_ERROR = 0.70
 
 
 def read_yaml(path):
@@ -28,12 +31,22 @@ def delay_parameters(path):
     for name in ['sample_period','input_timeout','execution_timeout']:
         if not math.isfinite(p[name]) or p[name] <= 0:
             raise ValueError(f'invalid {name}')
+    p['odom_hold_timeout'] = checked_odom_hold_timeout(p['odom_hold_timeout'])
     return p
 
 
-def pid_overrides(delay,pid_path,state_path,actuation_path):
+def delayed_pose_age_budget(delay):
+    period = float(delay['sample_period'])
+    age = float(delay['input_timeout']) + (int(delay['state_upper_steps']) + 2) * period
+    if not math.isfinite(age) or age <= 0:
+        raise ValueError('invalid delayed state age budget')
+    return age
+
+
+def pid_overrides(delay,pid_path,state_path,actuation_path,pursuit_path,
+                  *, controller_name='pid_tracking_controller'):
     pid_document=read_yaml(pid_path)
-    pid=pid_document.get('pid_tracking_controller',{}).get('ros__parameters',{})
+    pid=pid_document.get(controller_name,{}).get('ros__parameters',{})
     source=read_yaml(state_path).get('mocap_pose_adapter',{}).get('ros__parameters',{})
     actuation=read_yaml(actuation_path)
 
@@ -73,14 +86,27 @@ def pid_overrides(delay,pid_path,state_path,actuation_path):
     rate=float(pid.get('control_rate',20.0))
     if not math.isfinite(rate) or rate <= 0 or abs(1/rate-delay['sample_period']) > 1e-9:
         raise ValueError('delay sample_period must match PID control_rate')
-    current_age=float(pid.get('max_pose_age',0.0)) or float(pid.get('pose_timeout',0.25))
-    age_budget=max(current_age,delay['input_timeout'] + delay['state_upper_steps']*delay['sample_period'])
+    pursuit = read_yaml(pursuit_path)
+    pursuit_controller = pursuit['pure_pursuit_controller']['ros__parameters']
+    pursuit_safety = pursuit['tracking_safety_supervisor']['ros__parameters']
+    # Match Pure Pursuit's direct safety-gated throttle route by default.
+    throttle_topic = (delay['throttle_output_topic'] if delay['delay_throttle']
+                      else delay['throttle_input_topic'])
     return {
         'odom_topic':delay['state_output_topic'],
         'localization_valid_topic':delay['state_valid_output_topic'],
-        'max_pose_age':str(age_budget),
-        'allow_state_hold':'true',
+        'max_pose_age':str(delayed_pose_age_budget(delay)),
+        'pose_timeout':str(pursuit_controller['pose_timeout']),
+        'localization_valid_timeout':str(pursuit_controller['localization_valid_timeout']),
+        'check_cached_pose_age':'false',
+        'allow_state_hold':'false',
+        'require_safety_enabled':'true',
+        'max_start_distance':str(pursuit_controller['max_start_distance']),
+        'max_start_heading_error':str(pursuit_controller['max_start_heading_error']),
+        'safety_pose_timeout':str(pursuit_safety['pose_timeout']),
+        'safety_localization_valid_timeout':str(pursuit_safety['localization_valid_timeout']),
+        'safety_require_emergency_topic':'false',
         'serial_steering_topic':delay['steering_output_topic'],
-        'serial_throttle_topic':delay['throttle_output_topic'],
+        'serial_throttle_topic':throttle_topic,
         'serial_command_timeout':str(delay['execution_timeout']),
     }

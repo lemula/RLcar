@@ -1,0 +1,273 @@
+{
+  "project": "eth-privileged-increment-v2",
+  "snapshot_date": "2026-12-13",
+  "code_root": "D:/Database/teacher_car/eth",
+  "results_root": "D:/Database/py_car/track_test_results/eth_v2_1212",
+  "scope": "Local simulation only. Existing result hashes checked against manifests and audits. The two listed runs were replayed read-only via eth.audit.replay, without starting CarSim, training or rewriting the archived runs. Source differences list changed files present in the archived manifest, not additional files.",
+  "verification": {
+    "python": "3.13.11 (D:/Anaconda/envs/DRL/python.exe)",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0",
+    "torch": "2.9.1+cu128",
+    "matplotlib": "3.10.8",
+    "tests": "python -B -m unittest eth.test_eth eth.test_training",
+    "tests_passed": 42,
+    "simulation_rerun": false,
+    "offline_replay": {
+      "pp4_full84": {
+        "policy": "pp4_release/student.pt",
+        "steps": 573601,
+        "finished": 84,
+        "cases": 84,
+        "mean_rmse_m": 0.13447323839787856,
+        "peak_m": 4.073517429424399,
+        "min_columns": 14,
+        "max_replay_error_deg": 0.000004589557647705078
+      },
+      "r270_max14": {
+        "policy": "response2/model_70.pt",
+        "steps": 95669,
+        "finished": 14,
+        "cases": 14,
+        "mean_rmse_m": 0.22621292826927533,
+        "peak_m": 4.690226643138135,
+        "min_columns": 14,
+        "max_replay_error_deg": 0.000003166496753692627
+      }
+    }
+  },
+  "files_sha256": {
+    "ppo1/final_model.pt": "91ada83f1f64d7acf1ec706019ce43a999445f89d60f5c3ab7d6c79183534821",
+    "student1/final_model.pt": "8b340425e79eb4ba2339d6d190e7da96432625e4c9dd059ee4a00a56c421a8d3",
+    "student_ppo4/final_model.pt": "71fbb432375eb19ad02b04b65a1885a5a438628d7c9ea5c41285e65acf45844e",
+    "student_ppo5/final_model.pt": "d42eb24d67417bffad446c1540fd131dbba687689a24e9b9af73ce5ee5d31a43",
+    "response1/model_40.pt": "39b0157368a021ae5f1e1a24d9d3e1e959a786bfb8ac3479be2f2d38e73bd211",
+    "response2/model_70.pt": "207ba9532d46783f0003501b641af73698e8026c6349ac436bcc0b56052f69c2",
+    "pp4_release/student.pt": "71fbb432375eb19ad02b04b65a1885a5a438628d7c9ea5c41285e65acf45844e",
+    "pp4_release/simulation_policy.pt": "d6d3002fed03e20158368ae8b04650085b922b526511f05d8fa0035b211e4734",
+    "pp5_release/student.pt": "d42eb24d67417bffad446c1540fd131dbba687689a24e9b9af73ce5ee5d31a43",
+    "pp5_release/simulation_policy.pt": "2dc5faa9ef9388912380d88a29923c76344ce5d23738e198be16fc76acc9327c",
+    "response.json": "2342ae2f24b977347ac97b1671c97cf496bde452df2018a45e4aca46ae9d41b0",
+    "wide.json": "1f75e601e8176634048ac7f043ba00107630706dfcc28eafd8a70c638a786f63",
+    "stress36.csv": "1282cc46c5e1c0bbd669658cb859599112e4d986e93eb7cf37afc4e142b2f3cc",
+    "max14.csv": "66be4e77116d74035df80bef2ff0757fdda3939d92d7eed0ba05afdff026eb01",
+    "RESULTS.md": "bf3dfe18c1d7d987371cba2136768f8e9591e5822781426dbe61407de7367016",
+    "pp4_release/interface.json": "ab4eca89680d7c84455c8f52fabbc37efebb6ff918066454981199d240178975",
+    "pp5_release/interface.json": "a7c7c650dddf59eef662b8a5c5cf37fdfecb182cecae7e58106d42d297d4555f",
+    "recovery1/model_200.pt": "6e490f853d5b7c5900d8e1fe6e9868c6138d497cf5d1287645cd223e7f12340e",
+    "student_ppo4/manifest.json": "6370df7b204acd1688bc7eba80f82bb1752158709dfaf80403cf8893d0d27494",
+    "long1/model_100.pt": "32ecbc9b2323380670240f150b7e1a78f2a434f9c1e479e9c21cbdb4086e5882",
+    "student_ppo5/manifest.json": "0d7917612fb120b82b9ab62fdc76c0ba7b995d94458d175aee53f90099fc8efe",
+    "response1/manifest.json": "11efc0f3d7965a80637c5c6bf25c8e698d20cf0d7979d8a053c546807bf0ffc0",
+    "response2/manifest.json": "318d0d1f6ef4466aa2da8ad9259c73a1b79c6156a519c971b62001af609b6d6f"
+  },
+  "source_sha256": {
+    "__init__.py": "caaf4d559c3514eeba4e6aa8ba23d5164694c6ac44ff1377734e1abbcef038b2",
+    "audit.py": "517ebcc57bfec4c8cf8ac19cac22e043e2045fb9439ad74c10402b59ea163192",
+    "augment.py": "3e0e848cf9a6d045bb055a7768e8d6b4e3b0f872b142891687a5888d09b340ba",
+    "carsim.py": "ad1cc8ece4b4d21bab3a9b1b43201a08fdedbf36d736fb45c8feaae4a6b54ecb",
+    "challenge.py": "7ddcbac2d3f32ccc7cc74584bd140309fa8445f1697c9660e4804948a576bdf8",
+    "cli.py": "bd32bd7c0c1e5be1d57173f94adb6c31de441878e6fd2844045613bb5b99685e",
+    "compare_students.py": "5fec65e76126a0e2737cabb482139bf220c75a13366a42da8e375587727ded28",
+    "corner_screen.py": "9904e44eeec7b92df3090441c51346f79cf4557f133c7686a92e2ba48e2a4c0a",
+    "drive.py": "1dbec1a98667463d4ce984ddebb7f6d483e38c30c5f04498d3c9912b03336c14",
+    "excursions.py": "2f889ddddc7e66365f8ecbdee1bae0dbc3149aa22ebd0136ded789597c36e20b",
+    "EXPERIMENT_20261212.md": "bf2aa2e93eb2d06bfb0121fcaaca34aea2ea4943d29efe8f1b380cbca08879e4",
+    "export_student.py": "baa7625c72a96d92c29b4f9a1c48825be9a259dbf7de18175bc7462ee3ed27b2",
+    "finetune.py": "f9f1cdc830ffe847062ff1ef763866c88108cec2073649e1ba634c3c8136bb86",
+    "fit.py": "150f0b1fd60edea32bfdceaf7bc3bd6df580a08d93fc1d5d7e968e2888d60a94",
+    "identify.py": "c9c4f37ad3fcacc910361a2bb7d89133b3e199d66ceded9b422989c464e16fb4",
+    "inspect_lap.py": "81d37564173a25b3742d9fe9892ce2cbb44ebe606b761a05bf72d487fba28bad",
+    "interpolate.py": "8f8eec1cbbe0eedb8cf495981c5ae779dcc9a8ada67a37b0a2844ff430195274",
+    "learning.py": "0c30f4f64871bfe15a8dfac126b889c3acecd69abe8607a2633c236219f9be6f",
+    "matrix.py": "43ad037d19ffda634664d84148fcf634285b12cb988d7af569e743b3f58e4934",
+    "mentor.py": "b19bdabe6cfb2ed9f2176fa3b8fb2e8cab252e54a9c7ed70b7b226641add20b3",
+    "plant/__init__.py": "974bc6aafd752690e24ea157fa74e0f68c4cdd93514f171f996a1d5fde516e14",
+    "plant/carsim_backend.py": "0d0b8c40d9f67255a33d3497015c46c9af767bbda5e95890081d14b6640b253e",
+    "plant/cclass.par": "504e64a80ae17314f8e1c8c9dff96bc10c36e6122daf9a565037977e37fbd2dd",
+    "plant/common.py": "d8a0bc0706d3880dab94be874c91f2897be58d849e37ffd703cce8f2db29b6be",
+    "plant/simfile.sim": "392c977509a1afe070fb3986f5a3f934ca4f02924b22709fa0ef28a63caf1685",
+    "plant/track_xy/01_sepang.csv": "9eea87c1ee1c346b829710423222be589b495057ac14c5965d2498d5e7bbfc35",
+    "plant/track_xy/02_mexico_city.csv": "2e6ba378969c0a0c1030a0a5ea25d92518ca02083d79f046dcfbe81b98797154",
+    "plant/track_xy/03_catalunya.csv": "7002d428f1f9de0a3f0895c685e1bea02e24d891c5e24828dc6928add79e02cc",
+    "plant/trajectory_generation.py": "30c3785a49fc971a9257c28ae43767911ad2320d18f103b9b67a63306f77b0af",
+    "plant/vs_solver.py": "41e6c1190fff35c2ef2169c855575bb8ba989fa768cd024c84da679da9eed934",
+    "protocol.py": "b2819613367046a4f310808768e532e8621450f57f5640076f28cd57f503729e",
+    "ref/__init__.py": "b85492c7afaf335cd476ac61eeb6322582dc989c6ec4f870d9a963faa7d756b1",
+    "ref/ts_objectives.py": "491d7196490b979ac25347e684b5825ff6c93c678ff9f49815f8a8fa3a1635cd",
+    "refine.py": "5eafc4f51c6beeaa31cfb3161d4d53c5ee653653fc35f42f7d1e6fa0635b8b5a",
+    "report.py": "53985966419577f0637b3f9cacf263c5733456747968adb62fb60972bb269040",
+    "requirements.txt": "b782905d847b6093c8c67540be73184fd32345a85692a40d30bbc15895ff8a43",
+    "response_search.py": "81324a146a667d2cb2ce8adb19dc9dbf443659d61bccda0405cf30a50aeb8c6a",
+    "screen.py": "f69d7c01fc672e8286546d03e4a48eab0311e166a0144cd39ea25a1946a12b43",
+    "stress.py": "64a77b68f3a304a4b5d4e7185d348c6fe3e1bf204999c7fcd5a5a3cc900cda86",
+    "test_eth.py": "add45f62df21fdddc4d19bcae5c9a1f088e7dfa62781d12508addbd582208483",
+    "test_training.py": "5c486135f3c53d9ed0f13da9e290b549f75e07149094e6d81d47dc4061b17776",
+    "track_sheet.py": "8ea376c9a081fbdca21c606d45b588532fa88cd2a257c1172b4502931c18765f"
+  },
+  "archive_checks": {
+    "pp4_full84": {
+      "archived_audit": {
+        "checkpoint_sha256": "71fbb432375eb19ad02b04b65a1885a5a438628d7c9ea5c41285e65acf45844e",
+        "summary_sha256": "18c6523198d3818767957aaa2d2156ac064055dacc6d27273841df52ec70e021",
+        "manifest_sha256": "1b014f0b26dc32b8c683f6ac70af919d748f0ce54f931eed7f529744cc7632f9",
+        "completed": 84,
+        "finished": 84,
+        "steps": 573601,
+        "min_checked_state_columns": 14,
+        "max_preview_error_inv_m": 1.1169818112111152e-8,
+        "max_replay_error_deg": 0.000004589557647705078,
+        "mean_case_rmse_m": 0.13447323839787856,
+        "worst_case_rmse_m": 0.6126103176007175,
+        "peak_m": 4.073517429424399
+      },
+      "source_files_changed_since_run": [
+        "audit.py",
+        "corner_screen.py",
+        "drive.py",
+        "export_student.py",
+        "identify.py",
+        "inspect_lap.py",
+        "matrix.py",
+        "refine.py",
+        "test_training.py"
+      ],
+      "seed": 88231
+    },
+    "pp4_paired84": {
+      "archived_audit": {
+        "checkpoint_sha256": "71fbb432375eb19ad02b04b65a1885a5a438628d7c9ea5c41285e65acf45844e",
+        "summary_sha256": "15f68f18e98b2d6ee48906fb5f152d5b3fa9f3d2c05565b68f767a57cbfe624f",
+        "manifest_sha256": "068def3d3819a396018f2cb5c28f739d83ec246f35419a2b94ae1c47f9e79962",
+        "completed": 84,
+        "finished": 84,
+        "steps": 573569,
+        "min_checked_state_columns": 14,
+        "max_preview_error_inv_m": 1.1169818112111152e-8,
+        "max_replay_error_deg": 0.000004649162292480469,
+        "mean_case_rmse_m": 0.13619943701302717,
+        "worst_case_rmse_m": 0.6046269996399287,
+        "peak_m": 4.433339484234438
+      },
+      "source_files_changed_since_run": [
+        "corner_screen.py",
+        "drive.py",
+        "export_student.py",
+        "identify.py",
+        "refine.py",
+        "test_training.py"
+      ],
+      "seed": 71903
+    },
+    "pp5_full84": {
+      "archived_audit": {
+        "checkpoint_sha256": "d42eb24d67417bffad446c1540fd131dbba687689a24e9b9af73ce5ee5d31a43",
+        "summary_sha256": "f9820604309f250e56721d5f691362571ecab2629ddeeb759812aa1b5607fe91",
+        "manifest_sha256": "efcde3017965de85caebb7bf448a421aa814fceae1eb298257524599108108ce",
+        "completed": 84,
+        "finished": 84,
+        "steps": 573445,
+        "min_checked_state_columns": 14,
+        "max_preview_error_inv_m": 1.1161270602189077e-8,
+        "max_replay_error_deg": 0.000004392117261886597,
+        "mean_case_rmse_m": 0.1413469136645744,
+        "worst_case_rmse_m": 0.5797309703026566,
+        "peak_m": 4.121914973495604
+      },
+      "source_files_changed_since_run": [
+        "corner_screen.py",
+        "drive.py",
+        "export_student.py",
+        "identify.py",
+        "refine.py",
+        "test_training.py"
+      ],
+      "seed": 109103
+    },
+    "pp5_paired84": {
+      "archived_audit": {
+        "checkpoint_sha256": "d42eb24d67417bffad446c1540fd131dbba687689a24e9b9af73ce5ee5d31a43",
+        "summary_sha256": "c298713cf37180f9f308f61cc867a84dc2a442deb270bcb0f6e25e3e4117c2a3",
+        "manifest_sha256": "86f8d4bb0e7c1966c024ae61c484a99faa245c4deef03c9b2ace7fd0a872696e",
+        "completed": 84,
+        "finished": 84,
+        "steps": 573460,
+        "min_checked_state_columns": 14,
+        "max_preview_error_inv_m": 1.1166806826445885e-8,
+        "max_replay_error_deg": 0.000005729496479034424,
+        "mean_case_rmse_m": 0.15121597643590456,
+        "worst_case_rmse_m": 0.6170101543698906,
+        "peak_m": 4.965404072116446
+      },
+      "source_files_changed_since_run": [
+        "corner_screen.py",
+        "drive.py",
+        "identify.py",
+        "test_training.py"
+      ],
+      "seed": 71903
+    },
+    "r270_hard": {
+      "archived_audit": {
+        "checkpoint_sha256": "207ba9532d46783f0003501b641af73698e8026c6349ac436bcc0b56052f69c2",
+        "summary_sha256": "328acb09cba9d69ff45e7f16b31ac49267457f9998972dab3b39ade885b9f4f5",
+        "manifest_sha256": "ae70701e361ef371e47d1a7aa79c5980bb2eb5851f7e2a55111de6484113f7cd",
+        "completed": 5,
+        "finished": 5,
+        "steps": 42881,
+        "min_checked_state_columns": 14,
+        "max_preview_error_inv_m": 1.1142440942135678e-8,
+        "max_replay_error_deg": 0.000003166496753692627,
+        "mean_case_rmse_m": 0.43491905383735097,
+        "worst_case_rmse_m": 0.6930753877706829,
+        "peak_m": 4.690226643138135
+      },
+      "source_files_changed_since_run": [],
+      "seed": 71903
+    },
+    "r270_max14": {
+      "archived_audit": {
+        "checkpoint_sha256": "207ba9532d46783f0003501b641af73698e8026c6349ac436bcc0b56052f69c2",
+        "summary_sha256": "9802a3d5154a9ab84b09450ead4b654e645a11ee59a3817e53b52bc7a079796b",
+        "manifest_sha256": "42842aa9b1d22080954cd064126a8b75a5ee4edbf947dfbbd7e3a5eabaa3995b",
+        "completed": 14,
+        "finished": 14,
+        "steps": 95669,
+        "min_checked_state_columns": 14,
+        "max_preview_error_inv_m": 1.1128199819965268e-8,
+        "max_replay_error_deg": 0.000003166496753692627,
+        "mean_case_rmse_m": 0.22621292826927533,
+        "worst_case_rmse_m": 0.6930753877706829,
+        "peak_m": 4.690226643138135
+      },
+      "source_files_changed_since_run": [],
+      "seed": 71903
+    }
+  },
+  "paired_summary": {
+    "pp4": {
+      "stress_completed_abc": [
+        11,
+        4,
+        5
+      ],
+      "max14_mean_rmse_m": 0.18401989642857142
+    },
+    "pp5": {
+      "stress_completed_abc": [
+        12,
+        6,
+        6
+      ],
+      "max14_mean_rmse_m": 0.19589885071428573
+    },
+    "r270": {
+      "stress_completed_abc": [
+        12,
+        12,
+        11
+      ],
+      "max14_mean_rmse_m": 0.22621292857142858
+    }
+  }
+}

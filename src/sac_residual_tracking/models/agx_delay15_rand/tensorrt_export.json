@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "model_name": "agx_delay15_randomized",
+  "engine_filename": "actor_fp32.plan",
+  "engine_sha256": "1f82c7d84c877917b479c88f81e964c793507d2ee07697cd0bd95b733f7cbd2c",
+  "precision": "fp32",
+  "tf32": false,
+  "actor_filename": "actor.pt",
+  "actor_sha256": "740a925fb552deda6b077bdbfcb5348287c9e69879b63db1483d9ad647fccf6a",
+  "deployment_config_sha256": "8bb2a983e702e6675c0c0a9551b5bbed5cd98083d85e24499fb7dc8f9015c184",
+  "onnx_filename": "actor.onnx",
+  "onnx_sha256": "2807279f0429c450df7e44c0a47cf1a5fe10f85cd884323f9f9f0dca46c200ea",
+  "onnx_export_sha256": "9393cda492c1986a024c4de2c98c4f13d8cadca155beeae63ec009aab888f0c0",
+  "source_checkpoint_sha256": "038506883650456329d107cd1f1d08751ccc071e7b9deb5d3057ef4518342f5a",
+  "input_name": "obs",
+  "input_shape": [
+    1,
+    264
+  ],
+  "input_dtype": "float32",
+  "output_name": "action",
+  "output_shape": [
+    1,
+    1
+  ],
+  "output_dtype": "float32",
+  "output_semantics": "normalized_residual_target",
+  "tensorrt_version": "10.16.2.10",
+  "target_arch": "aarch64",
+  "target_device": "NVIDIA Jetson Orin NX Seeed recomputer classic Super",
+  "l4t_release": "# R39 (release), REVISION: 2.0, GCID: 45755727, BOARD: generic, EABI: aarch64, DATE: Mon Jun  1 09:28:48 PM UTC 2026",
+  "validation": {
+    "engine_deserialized_and_executed": true,
+    "abs_tolerance": 0.0001,
+    "max_abs_error": 4.132957458491404e-07,
+    "probes": [
+      {
+        "expected": 0.0036116645205765963,
+        "actual": 0.00361173,
+        "abs_error": 6.547942340380183e-08
+      },
+      {
+        "expected": -0.9917343258857727,
+        "actual": -0.991734,
+        "abs_error": 3.2588577270065144e-07
+      },
+      {
+        "expected": 0.9463076591491699,
+        "actual": 0.946308,
+        "abs_error": 3.4085083011614614e-07
+      },
+      {
+        "expected": 0.37472158670425415,
+        "actual": 0.374722,
+        "abs_error": 4.132957458491404e-07
+      },
+      {
+        "expected": 0.21214888989925385,
+        "actual": 0.212149,
+        "abs_error": 1.1010074615902532e-07
+      }
+    ]
+  },
+  "tensorrt_cli_version": "10.16.2",
+  "cuda_runtime_version": 13020,
+  "ros_validation": {
+    "sample_count": 55,
+    "max_abs_error_vs_onnx": 7.152557373046875e-07,
+    "max_abs_error_vs_export_probes": 8.940696716308594e-08,
+    "inference_mean_ms": 1.002303272722119,
+    "inference_p95_ms": 1.104900599932534
+  }
+}

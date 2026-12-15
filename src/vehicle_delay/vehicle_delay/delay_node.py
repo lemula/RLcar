@@ -12,7 +12,8 @@ from rclpy.qos import QoSProfile
 from std_msgs.msg import Bool, Float32, String
 
 from .core import CommandSession, DelayLine, DelaySpec, Sample
-from .settings import DEFAULTS
+from .sensor_sample import SteeringFeedback, sensor_sample
+from .settings import DEFAULTS, checked_odom_hold_timeout
 
 
 class VehicleDelayNode(Node):
@@ -28,6 +29,7 @@ class VehicleDelayNode(Node):
                 raise ValueError(f'{name} must be finite and positive')
         if p['sample_period'] > min(p['input_timeout'],p['max_timer_gap'],p['execution_timeout']):
             raise ValueError('sample period exceeds freshness/watchdog budgets')
+        self.hold_timeout = checked_odom_hold_timeout(p['odom_hold_timeout'])
         inputs = {self.resolve_topic_name(p[k]) for k in ['state_input_topic','state_valid_input_topic',
                   'steering_input_topic','throttle_input_topic',
                   'controller_valid_topic','safety_enabled_topic','emergency_stop_topic',
@@ -46,6 +48,17 @@ class VehicleDelayNode(Node):
         self.max_state_age = self.timeout + p['state_upper_steps'] * self.period
         self.max_command_age = self.timeout + p['control_upper_steps'] * self.period
         qos = QoSProfile(depth=1)
+        self.sensor_sample_pub = None
+        if p['sensor_sample_output_topic']:
+            topic = self.resolve_topic_name(p['sensor_sample_output_topic'])
+            feedback_topics = {self.resolve_topic_name(p[k]) for k in
+                               ('sensor_feedback_topic', 'sensor_feedback_valid_topic')}
+            if topic in inputs | outputs | feedback_topics:
+                raise ValueError('source sensor sample topic must be distinct')
+            self.sensor_feedback = SteeringFeedback(
+                self, p['sensor_feedback_topic'], p['sensor_feedback_valid_topic'],
+                p['sensor_feedback_timeout'], p['sensor_feedback_max_angle'])
+            self.sensor_sample_pub = self.create_publisher(String, topic, 32)
         self.odom_pub = self.create_publisher(Odometry,p['state_output_topic'],qos)
         self.speed_pub = self.create_publisher(Float32,p['speed_output_topic'],qos)
         self.state_valid_pub = self.create_publisher(Bool,p['state_valid_output_topic'],qos)
@@ -63,6 +76,7 @@ class VehicleDelayNode(Node):
         self.latest_state = None
         self.last_state_receive = None
         self.last_source_stamp = None
+        self.last_source_frame = None
         self.last_released_stamp = None
         self.state_ready = False
         self.state_selected = None
@@ -73,6 +87,8 @@ class VehicleDelayNode(Node):
         self.goal_reached = False
         self.latest_steering = self.latest_throttle = None
         self.steering_time = self.throttle_time = None
+        self.last_executed = None
+        self.hold_started = None
         self.last_tick = None
         self.localization_invalid_since = None
         self.localization_history_cleared = False
@@ -93,6 +109,8 @@ class VehicleDelayNode(Node):
             self.throttle_pub.publish(Float32(data=float(throttle)))
 
     def stop_commands(self,reason):
+        self.last_executed = None
+        self.hold_started = None
         self.command.stop()
         self.pause_commands(reason)
 
@@ -117,12 +135,11 @@ class VehicleDelayNode(Node):
         self.stop_commands(reason)
 
     def state_callback(self,message):
-        if self.localization_invalid_since is not None and not self.flags['localization']:
-            return
         q = message.pose.pose.orientation
         pos = message.pose.pose.position
         values = (pos.x,pos.y,pos.z,q.x,q.y,q.z,q.w,
-                  message.twist.twist.linear.x,message.twist.twist.angular.z)
+                  message.twist.twist.linear.x,message.twist.twist.linear.y,
+                  message.twist.twist.angular.z)
         stamp = self.stamp_ns(message)
         age = (self.get_clock().now().nanoseconds - stamp) * 1e-9
         if not all(math.isfinite(v) for v in values):
@@ -135,6 +152,12 @@ class VehicleDelayNode(Node):
         if self.last_source_stamp is not None and stamp <= self.last_source_stamp:
             self.invalidate_state('source timestamp is not advancing')
             return
+        frame = (message.header.frame_id, message.child_frame_id)
+        if self.last_source_frame is not None and frame != self.last_source_frame:
+            self.invalidate_state('source odometry frame changed')
+        if self.localization_invalid_since is not None and not self.flags['localization']:
+            return
+        self.last_source_frame = frame
         self.last_source_stamp = stamp
         self.latest_state = copy.deepcopy(message)
         self.last_state_receive = time.monotonic()
@@ -159,11 +182,7 @@ class VehicleDelayNode(Node):
                 self.localization_history_cleared = False
             self.latest_state = None
             self.last_state_receive = None
-            self.state_selected = None
-            self.state_ready = False
-            self.state_reason = 'raw localization invalid: delay history paused'
-            self.state_valid_pub.publish(Bool(data=False))
-            self.pause_commands('raw localization invalid: delay history paused')
+            self.handle_state_gap('raw localization invalid: delay history paused', now)
             return
         if self.localization_invalid_since is not None:
             if now-self.localization_invalid_since > self.timeout:
@@ -217,6 +236,47 @@ class VehicleDelayNode(Node):
                 and -0.05 <= (self.get_clock().now().nanoseconds
                               - self.stamp_ns(self.latest_state))*1e-9 <= self.timeout)
 
+    def command_inputs_fresh(self, now):
+        return (not self.emergency_stop and not self.goal_reached
+                and self.flag_fresh('controller', now) and self.flag_fresh('safety', now)
+                and self.latest_steering is not None and self.latest_throttle is not None
+                and self.steering_time is not None and self.throttle_time is not None
+                and 0 <= now - self.steering_time <= self.timeout
+                and 0 <= now - self.throttle_time <= self.timeout)
+
+    def can_keep_holding(self, now):
+        if (self.last_executed is None or self.last_tick is None
+                or not 0 <= now - self.last_tick <= self.params['max_timer_gap']
+                or not self.command_inputs_fresh(now)):
+            return False
+        _, _, captured_at = self.last_executed
+        raw_age = (self.get_clock().now().nanoseconds - self.last_source_stamp) * 1e-9
+        return (0 <= now - self.hold_started < self.hold_timeout
+                and 0 <= now - captured_at <= self.max_command_age
+                and -0.05 <= raw_age <= self.timeout + self.hold_timeout)
+
+    def handle_state_gap(self, reason, now, *, reset_on_failure=False):
+        self.state_ready = False
+        self.state_selected = None
+        self.state_reason = reason
+        self.state_valid_pub.publish(Bool(data=False))
+        if self.hold_timeout and self.last_executed is not None:
+            if self.hold_started is None:
+                self.hold_started = now
+            if self.can_keep_holding(now):
+                steering, throttle, captured_at = self.last_executed
+                # The current upstream throttle may request a reduction during the gap.
+                throttle = min(throttle, self.latest_throttle)
+                self.last_executed = (steering, throttle, captured_at)
+                self.command_reason = 'holding executed command during odometry gap'
+                self.output_pair(steering, throttle)
+                return
+            self.invalidate_state('odometry hold ended: ' + reason)
+        elif reset_on_failure:
+            self.invalidate_state(reason)
+        else:
+            self.pause_commands(reason)
+
     def tick(self):
         now = time.monotonic()
         gap = self.period if self.last_tick is None else now-self.last_tick
@@ -224,13 +284,17 @@ class VehicleDelayNode(Node):
         if not 0 < gap <= self.params['max_timer_gap']:
             self.invalidate_state('delay timer gap')
             return
+        if self.hold_started is not None and not self.can_keep_holding(now):
+            self.invalidate_state('odometry hold expired or live gate lost')
+            return
         if self.localization_invalid_since is not None and not self.flags['localization']:
             if now-self.localization_invalid_since > self.timeout:
                 if not self.localization_history_cleared:
                     self.invalidate_state('raw localization invalid beyond input timeout')
+                else:
+                    self.pause_commands('raw localization invalid: delay history paused')
             else:
-                self.state_valid_pub.publish(Bool(data=False))
-            self.pause_commands('raw localization invalid: delay history paused')
+                self.handle_state_gap('raw localization invalid: delay history paused', now)
             return
         if self.awaiting_fresh_state:
             if not self.state_source_fresh(now):
@@ -238,14 +302,17 @@ class VehicleDelayNode(Node):
                     self.invalidate_state('no fresh state after localization recovered')
                     self.awaiting_fresh_state = False
                 else:
-                    self.state_valid_pub.publish(Bool(data=False))
-                    self.pause_commands('waiting for fresh state after localization recovered')
+                    self.handle_state_gap('waiting for fresh state after localization recovered', now)
                 return
             self.awaiting_fresh_state = False
         if not self.state_source_fresh(now):
-            self.invalidate_state('raw state/validity receive timeout')
+            self.handle_state_gap('raw state/validity receive timeout', now, reset_on_failure=True)
             return
         self.state_sequence += 1
+        if self.sensor_sample_pub is not None:
+            packet = sensor_sample(
+                self.latest_state, self.state_sequence, self.sensor_feedback.snapshot(now))
+            self.sensor_sample_pub.publish(String(data=json.dumps(packet, allow_nan=False)))
         self.state_selected = self.state_line.step(
             Sample(self.state_sequence,self.last_state_receive,self.latest_state))
         self.state_ready = self.state_selected is not None
@@ -254,7 +321,11 @@ class VehicleDelayNode(Node):
             stamp = self.stamp_ns(message)
             age = (self.get_clock().now().nanoseconds-stamp)*1e-9
             if not -0.05 <= age <= self.max_state_age:
-                self.invalidate_state('selected delayed state exceeds age budget')
+                if age > self.max_state_age and self.hold_started is not None:
+                    self.handle_state_gap('selected delayed state exceeds age budget', now,
+                                          reset_on_failure=True)
+                else:
+                    self.invalidate_state('selected delayed state exceeds age budget')
                 return
             if self.last_released_stamp is None or stamp > self.last_released_stamp:
                 self.odom_pub.publish(message)  # Original header is retained.
@@ -263,18 +334,18 @@ class VehicleDelayNode(Node):
             elif stamp < self.last_released_stamp:
                 self.invalidate_state('delayed state would move backwards')
                 return
+            elif self.hold_started is not None:
+                self.handle_state_gap('waiting for a newer delayed odometry frame', now)
+                return
             # A rising delay can hold one sample; never republish it as new.
             self.state_reason = 'delayed state ready'
         else:
             self.state_reason = 'state buffer warming up'
+            if self.hold_started is not None:
+                self.handle_state_gap(self.state_reason, now)
+                return
         self.state_valid_pub.publish(Bool(data=self.state_ready))
-        permitted = (self.state_ready and not self.emergency_stop and not self.goal_reached
-                     and self.flag_fresh('controller',now) and self.flag_fresh('safety',now)
-                     and self.latest_steering is not None and self.latest_throttle is not None
-                     and self.steering_time is not None and self.throttle_time is not None
-                     and 0 <= now-self.steering_time <= self.timeout
-                     and 0 <= now-self.throttle_time <= self.timeout)
-        if not permitted:
+        if not self.state_ready or not self.command_inputs_fresh(now):
             self.stop_commands('live safety/input gate not ready')
             return
         steering,throttle = self.command.step(
@@ -283,6 +354,9 @@ class VehicleDelayNode(Node):
                 and now-self.command.selected.captured_at > self.max_command_age):
             self.stop_commands('selected delayed command exceeds age budget')
             return
+        if self.command.selected is not None and throttle > 0:
+            self.hold_started = None
+            self.last_executed = (steering, throttle, self.command.selected.captured_at)
         self.command_reason = 'delayed command ready' if self.command.ready else 'command buffer warming up'
         self.output_pair(steering,throttle)
 
@@ -301,6 +375,9 @@ class VehicleDelayNode(Node):
             'max_delayed_state_age_s':self.max_state_age,
             'max_delayed_command_age_s':self.max_command_age,
             'delay_throttle':self.command.delay_throttle,
+            'odom_hold_timeout_s':self.hold_timeout,
+            'odom_hold_active':self.hold_started is not None,
+            'odom_hold_age_s':None if self.hold_started is None else now-self.hold_started,
             'flags':self.flags,'emergency_stop':self.emergency_stop,'goal_reached':self.goal_reached,
         },allow_nan=False)))
 
