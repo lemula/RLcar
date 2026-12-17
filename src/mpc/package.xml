@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>mpc</name>
+  <version>0.1.0</version>
+  <description>Constrained LTV kinematic-bicycle + steering-lag MPC trajectory tracking package for RLcar.</description>
+  <maintainer email="todo@example.com">RLcar maintainers</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>py_car_pid_tracking</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>state_receive</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>tracking_experiment</exec_depend>
+  <exec_depend>truck_path_tracking</exec_depend>
+  <exec_depend>vehicle_delay</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

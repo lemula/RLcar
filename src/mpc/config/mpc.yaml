@@ -1,0 +1,45 @@
+# Constrained LTV Kinematic-Bicycle + First-Order Steering Actuator MPC for RLcar.
+# Note: wheelbase, effective steering lag tau, and weights are initial engineering values
+# informed by Dec 17 real-car logs (v~0.47 m/s, L_eff~0.48-0.51 m, servo tau~0.22 s);
+# treat them as candidates requiring live verification on the target vehicle.
+mpc_tracking_controller:
+  ros__parameters:
+    use_sim_time: false
+    path_file: 4s.yaml
+    # Control cadence and prediction horizon
+    control_dt: 0.05
+    horizon: 25
+    # Vehicle & actuator model parameters
+    wheelbase: 0.51
+    min_prediction_speed: 0.35
+    nominal_speed_mps: 0.47
+    # First-order steering servo time constant (s); 0.0 disables actuator lag state
+    actuator_tau_s: 0.20
+    use_wheel_feedback: true
+    # Hard horizon constraints (aligned with tracking_safety_supervisor & stm32_serial_bridge)
+    max_steering_deg: 20.0
+    max_steering_rate_radps: 0.40
+    steering_sign: -1.0
+    # Stage & terminal quadratic cost weights
+    q_ey: 45.0
+    q_epsi: 12.0
+    q_delta_ref: 0.5
+    r_delta: 0.1
+    r_ddelta: 25.0
+    terminal_scale: 3.0
+    # ADMM QP solver parameters
+    admm_rho: 20.0
+    admm_max_iter: 80
+    admm_tol: 1.0e-5
+    # Optional delay compensation (none | odom_age)
+    delay_compensation_mode: none
+    # Live tracking guards
+    max_cross_track_error: 0.45
+    max_heading_error_deg: 45.0
+    goal_tolerance_m: 0.15
+    goal_remaining_m: 0.10
+    # Safety & output defaults (always disarmed by default)
+    output_enabled: false
+    fixed_throttle: 0.0
+    manual_hardware_estop_ack: false
+    delay_bounds: [0, 0, 0, 0]
