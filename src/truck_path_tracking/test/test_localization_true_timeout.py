@@ -159,7 +159,7 @@ def test_silence_expires_via_timer_and_bad_odometry_still_stops_immediately():
 def pursuit():
     clock = Clock()
     node = NS(get_clock=lambda: clock, get_logger=Mock(),
-        session=NS(fault=None, origin=None), path_frame='mocap_world', expected_child='rear_axle',
+        session=NS(fault=None, origin=None, closed=False), path_frame='mocap_world', expected_child='rear_axle',
         pose_fault=None, goal_reached=False, stop_reason=None,
         error_tracker=None, error_path=None, tracking_errors=None, error_preview_distance=.5, max_pose_age=.25,
         check_cached_pose_age=True,

@@ -4,7 +4,6 @@ import json
 import math
 import time
 
-from ament_index_python.packages import get_package_share_directory
 from nav_msgs.msg import Odometry, Path
 from geometry_msgs.msg import PoseStamped
 from state_receive.pipeline_diagnostics import attach_trace, close_trace, trace_event
@@ -16,7 +15,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, Float32, Float64MultiArray, MultiArrayDimension, String
 from std_srvs.srv import Trigger
 
-from truck_path_tracking.path_utils import load_path
+from truck_path_tracking.path_utils import load_path, resolve_path_file
 from state_receive.local_frame import LocalOrigin
 
 from .controller import PidSettings, PreviewPidTracker
@@ -56,9 +55,10 @@ class PidTrackingNode(Node):
         self.use_local = bool(value('use_local_coordinates'))
         self.local_frame = str(value('local_frame_id'))
         default_path = 'example_path_local.yaml' if self.use_local else 'example_path.yaml'
-        self.path_file = str(value('path_file')) or (
-            get_package_share_directory('py_car_pid_tracking') + '/path/' + default_path)
-        self.path_frame, self.points = load_path(self.path_file)
+        self.path_file = resolve_path_file(
+            str(value('path_file')) or default_path, 'py_car_pid_tracking')
+        self.path_frame, self.points = load_path(
+            self.path_file, local_frame=self.local_frame if self.use_local else None)
         if not self.path_frame:
             raise ValueError('path frame must be specified')
         self.source_points = list(self.points)
@@ -361,7 +361,8 @@ class PidTrackingNode(Node):
             response.message = 'Disable tracking before reloading the path'
             return response
         try:
-            frame, points = load_path(self.path_file)
+            frame, points = load_path(
+                self.path_file, local_frame=self.local_frame if self.use_local else None)
             source_points = list(points)
             saved_origin = recorded_origin(self.path_file, frame)
             base_frame = saved_origin.local_frame if saved_origin is not None else frame

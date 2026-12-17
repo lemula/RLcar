@@ -5,6 +5,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from dataclasses import dataclass
 import math
+import os
 from pathlib import Path
 from typing import Iterable
 
@@ -73,7 +74,21 @@ def _optional_float(value) -> float | None:
     return None if value is None else float(value)
 
 
-def load_path(path_file: str) -> tuple[str, list[Waypoint]]:
+def resolve_path_file(path_file: str, package_name: str) -> str:
+    """Resolve a launch argument to an explicit file or an installed route."""
+    source = Path(path_file).expanduser()
+    if os.path.dirname(path_file) or source.is_file():
+        return str(source)
+
+    from ament_index_python.packages import get_package_share_directory
+
+    return str(Path(get_package_share_directory(package_name)) / "path" / source)
+
+
+def load_path(
+    path_file: str, *, local_frame: str | None = None
+) -> tuple[str, list[Waypoint]]:
+    """Load waypoints and, for site templates, align their start to the local origin."""
     source = Path(path_file).expanduser()
     data = yaml.safe_load(source.read_text(encoding="utf-8"))
     frame_id = "mocap_world"
@@ -86,6 +101,23 @@ def load_path(path_file: str) -> tuple[str, list[Waypoint]]:
     points = [_as_waypoint(item) for item in entries]
     if len(points) < 2:
         raise ValueError("At least two waypoints are required")
+    if local_frame is not None and isinstance(data, dict) and "local_origin" not in data:
+        site_template = (
+            frame_id == "test_area" and data.get("reference_point") == "rear_axle_center"
+        )
+        if site_template or data.get("path_type") == "start_relative":
+            start = points[0]
+            cosine, sine = math.cos(start.yaw), math.sin(start.yaw)
+            aligned = []
+            for point in points:
+                dx, dy = point.x - start.x, point.y - start.y
+                aligned.append(Waypoint(
+                    cosine * dx + sine * dy,
+                    -sine * dx + cosine * dy,
+                    normalize_angle(point.yaw - start.yaw),
+                    point.speed,
+                ))
+            return local_frame, aligned
     return frame_id, points
 
 

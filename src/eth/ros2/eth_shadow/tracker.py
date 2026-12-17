@@ -16,7 +16,8 @@ from .control import Loop
 from .node import ShadowNode
 from .policy import STUDENT_SHA
 from .protocol import DT
-from .recurrent1214 import GuidedController, STUDENT_SHA as RECURRENT_SHA, load_network
+from .recurrent1214 import (GuidedController, STUDENT_SHA as RECURRENT_SHA,
+                            SUPPORTED_ROUTES, load_network)
 
 
 class Tracker(ShadowNode):
@@ -35,8 +36,8 @@ class Tracker(ShadowNode):
         nominal_speed = param('model_speed_mps', .6)
         guided = None
         if self.model_path:
-            if self.model.path.file.name != '4s.yaml':
-                raise ValueError('eth_1214 integration is scoped to the requested 4s trial')
+            if self.model.path.file.name not in SUPPORTED_ROUTES:
+                raise ValueError('eth_1214 supports ' + ', '.join(SUPPORTED_ROUTES))
             guided = GuidedController(load_network(self.model_path), self.model.path, nominal_speed)
             self.model_id, self.checkpoint_sha = 'eth_1214/guided_p3_600', RECURRENT_SHA
         self.loop = Loop(self.model, param('delay_bounds', [0, 0, 0, 0]), guided)

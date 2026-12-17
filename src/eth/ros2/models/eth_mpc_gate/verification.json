@@ -1,0 +1,13 @@
+{
+  "cases": 144,
+  "frames": 74993,
+  "max_abs_replay_error": 1.025496949580429e-06,
+  "p50_p95_p99_ms": [
+    0.099211,
+    0.10558,
+    0.116821
+  ],
+  "max_eth_parameter_change": 0.00419926643371582,
+  "model_sha256": "97cbbdf1755b2a8cfdfacf76e9506f949959e3feb3c5939f4c6d30101713346a",
+  "summary_sha256": "119d50f75cf318579e684df79d22687bb640094d4c811678d234b577e610770d"
+}

@@ -1,0 +1,11 @@
+{
+  "model": "ETH MPC Guard V3",
+  "selected": "strong",
+  "threshold": 0.30000001192092896,
+  "policy_pt_sha256": "67760efcce409ffe666d1dce26ca2bcf6eadcccfd3b54d03f60e5f37c6d1de13",
+  "network_ts_sha256": "97cbbdf1755b2a8cfdfacf76e9506f949959e3feb3c5939f4c6d30101713346a",
+  "fusion_fp32_sha256": "b2c7d0feaedcbcdf5b0e4164a190814b6475f6d184a0a31fbc250bf594129111",
+  "replay_v3_sha256": "131d72adeb6c2e71390610cc8f7cd3cead572e3432cd79b5df88f0db16195026",
+  "max_abs_fused_deg_diff_vs_torchscript": 1.5848421590192174e-05,
+  "max_abs_alpha_diff_vs_torchscript": 1.9376256266134817e-07
+}

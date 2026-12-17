@@ -9,7 +9,7 @@ from nav_msgs.msg import Odometry
 from std_msgs.msg import Bool, Float32, String
 from state_receive.local_frame import LocalOrigin
 
-from eth_shadow.adapter import Shadow, Template, ROUTES, TEST_PATHS
+from eth_shadow.adapter import Shadow, Template, TEST_PATHS
 from eth_shadow.check_paths import sample
 from eth_shadow.node import PATH, ShadowNode
 from eth_shadow.policy import Student, model_dir, replay
@@ -33,8 +33,14 @@ def test_limits():
     assert steering_command(0., -7.) == (-5., -5.)
 
 
-@pytest.mark.parametrize('name, count, length', zip(
-    ROUTES, [232, 734, 873, 101], [5.769712, 18.321061, 21.792005, 10.924247]))
+@pytest.mark.parametrize('name, count, length', [
+    ('1lane.yaml', 232, 5.769712),
+    ('2u.yaml', 734, 18.321061),
+    ('38.yaml', 873, 21.792005),
+    ('4s.yaml', 101, 10.924247),
+    ('5right.yaml', 184, 4.561593),
+    ('6tanh.yaml', 241, 5.978790),
+])
 def test_test_paths(name, count, length):
     route = Template(name)
     assert route.file == TEST_PATHS / name

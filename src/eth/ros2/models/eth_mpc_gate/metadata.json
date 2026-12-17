@@ -1,0 +1,16 @@
+{
+  "model": "ETH MPC Guard V3",
+  "format": "TorchScript",
+  "entrypoint": "hybrid.Driver",
+  "dt_s": 0.05,
+  "speeds_mps": [
+    0.45,
+    0.75
+  ],
+  "threshold": 0.3,
+  "tested_with": {
+    "python": "3.13.18",
+    "torch": "2.9.1+cu128",
+    "numpy": "2.5.4"
+  }
+}

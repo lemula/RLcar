@@ -246,16 +246,23 @@ def test_busy_port_prevents_actions(launch_file):
                 serial_dry_run='false', manual_hardware_estop_ack='true', fixed_throttle='0.15')
 
 
-def test_launch_selects_recurrent_with_state_and_actuation_delay(launch_file):
+@pytest.mark.parametrize('path', ['1lane.yaml', '5right.yaml', '6tanh.yaml'])
+def test_launch_defaults_to_eth_1214_with_two_delay_channels(launch_file, path):
     m = launch_file
     m.Node = lambda **kwargs: kwargs
     model = '/home/orin24/RLcar/src/eth/ros2/models/eth_1214'
     graph = actions(m, output_enabled='true', start_serial_bridge='true',
                     serial_dry_run='false', manual_hardware_estop_ack='true',
-                    fixed_throttle='0.15', path_file='4s.yaml', model_dir=model,
+                    fixed_throttle='0.15', path_file=path,
                     near_zero_delay='8,10,8,10')
     params = {a['name']: a['parameters'][-1] for a in graph if isinstance(a, dict)}
     assert params['eth_tracking_controller']['model_dir'] == model
+    assert params['eth_tracking_controller']['path_file'] == path
+    with pytest.raises(ValueError, match='eth_1214 supports'):
+        actions(m, path_file='2u.yaml')
+    pp4 = actions(m, path_file='2u.yaml', model_dir='pp4')
+    tracker = next(a for a in pp4 if isinstance(a, dict))
+    assert tracker['parameters'][-1]['model_dir'] == ''
     assert params['eth_tracking_controller']['delay_bounds'] == [8, 10, 8, 10]
     assert params['vehicle_delay']['state_upper_steps'] == 0
     assert params['vehicle_delay']['control_upper_steps'] == 10

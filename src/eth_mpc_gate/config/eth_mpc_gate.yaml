@@ -1,0 +1,42 @@
+# Default configuration for eth_mpc_gate_controller (V3 gated ETH + selectable base controller).
+# Hardware geometry, steering gain mapping, and stopping distance remain unverified placeholders.
+eth_mpc_gate_controller:
+  ros__parameters:
+    use_sim_time: false
+    path_file: 4s.yaml
+    model_dir: ''
+    # V3 trained speed tiers: 0.45 or 0.75 m/s (0.45 matches fixed_throttle=0.15 on RLcar).
+    model_speed_mps: 0.45
+    # Runtime-selectable base controller: mpc | pure_pursuit (alias: pp) | pid
+    base_controller: mpc
+    # Runtime gate fusion mode: mix (auto gate) | base (alpha=1) | eth (alpha=0) | half (alpha=0.5)
+    gate_mode: mix
+    # Steering safety bounds (degrees, physical road-wheel convention before steering_sign=-1)
+    max_output_steering_deg: 20.0
+    steering_sign: -1.0
+    # Shared vehicle geometry (unverified placeholder matching pure_pursuit_lane_change.yaml)
+    wheelbase: 0.51
+    # Pure Pursuit base controller parameters (defaults from pure_pursuit_lane_change.yaml)
+    pp_lookahead_base: 0.8
+    pp_lookahead_gain: 1.0
+    pp_min_lookahead: 0.8
+    pp_max_lookahead: 1.6
+    pp_max_steering_deg: 22.91831180523293
+    pp_use_guided_path: false
+    # Preview dual-error PID base controller parameters (defaults from pid_tracking.yaml)
+    pid_preview_distance: 0.5
+    pid_kp_preview: 20.0
+    pid_ki_preview: 0.0
+    pid_kd_preview: 0.0
+    pid_kp_yaw: 0.5
+    pid_ki_yaw: 0.0
+    pid_kd_yaw: 0.0
+    pid_kff_curvature: 0.0
+    pid_integral_limit: 8.0
+    pid_steer_limit_deg: 20.0
+    pid_matching_heading_weight: 0.5
+    # Safety & output defaults (always disarmed by default)
+    output_enabled: false
+    fixed_throttle: 0.0
+    manual_hardware_estop_ack: false
+    delay_bounds: [0, 0, 0, 0]

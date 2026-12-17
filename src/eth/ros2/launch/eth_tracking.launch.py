@@ -10,6 +10,7 @@ from launch_ros.actions import Node
 
 from eth_shadow.adapter import TEST_PATHS, ROUTES
 from eth_shadow.control import validate_bounds
+from eth_shadow.recurrent1214 import DEFAULT_MODEL_DIR, SUPPORTED_ROUTES
 from state_receive.launch_support import receiver_action
 from tracking_experiment.launch_support import recorder_action, recording_defaults
 from vehicle_delay.delay_arguments import parse_near_zero_delay, resolved_delay_file
@@ -38,7 +39,7 @@ def defaults():
     return dict(recording_defaults(), path_file='4s.yaml', near_zero_delay='0,0,0,0',
                 output_enabled='false', start_serial_bridge='false', serial_dry_run='true',
                 manual_hardware_estop_ack='false', fixed_throttle='0.0',
-                model_dir='', model_speed_mps='0.60',
+                model_dir=DEFAULT_MODEL_DIR, model_speed_mps='0.60',
                 start_state_receive='false', mocap_ip='__from_config__',
                 rigid_body_id='__from_config__', rigid_body_name='__from_config__')
 
@@ -50,8 +51,12 @@ def configure(context):
         raise ValueError('path_file must be one of ' + ', '.join(ROUTES))
     bounds = validate_bounds(parse_near_zero_delay(p['near_zero_delay']))
     model_speed = float(p['model_speed_mps'])
-    if p['model_dir'] and (p['path_file'] != '4s.yaml' or not .45 <= model_speed <= .75):
-        raise ValueError('eth_1214 requires 4s.yaml and nominal speed 0.45..0.75 m/s')
+    if p['model_dir'] == 'pp4':
+        p['model_dir'] = ''
+    if p['model_dir'] and p['path_file'] not in SUPPORTED_ROUTES:
+        raise ValueError('eth_1214 supports ' + ', '.join(SUPPORTED_ROUTES))
+    if p['model_dir'] and not .45 <= model_speed <= .75:
+        raise ValueError('eth_1214 nominal speed must be within 0.45..0.75 m/s')
     throttle = float(p['fixed_throttle'])
     active = flag(p['output_enabled'])
     ack = flag(p['manual_hardware_estop_ack'])

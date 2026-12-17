@@ -9,6 +9,9 @@ import numpy as np
 
 from .guide1214 import design
 
+DEFAULT_MODEL_DIR = '/home/orin24/RLcar/src/eth/ros2/models/eth_1214'
+SUPPORTED_ROUTES = ('4s.yaml', '1lane.yaml', '5right.yaml', '6tanh.yaml')
+
 STUDENT_SHA = 'e9f38b9363636ee7663237103cf67cd7e25c186eddc59e8271fc51b0c01c56e0'
 SCRIPT_SHA = 'dea0999369121e999974c415e00a5a9a59577cd50c4a0ef64b41fa74b90cabd8'
 HISTORY = (1, 4, 8, 12, 16, 21, 26, 31)

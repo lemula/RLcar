@@ -9,7 +9,7 @@ import yaml
 from .protocol import DT, PREVIEW_S, WINDOW, steering_command, wrap
 
 TEST_PATHS = Path('/home/orin24/RLcar/src/eth/test_paths')
-ROUTES = ('1lane.yaml', '2u.yaml', '38.yaml', '4s.yaml')
+ROUTES = ('1lane.yaml', '2u.yaml', '38.yaml', '4s.yaml', '5right.yaml', '6tanh.yaml')
 
 
 class Template:

@@ -29,6 +29,7 @@ from .path_utils import (
     load_path,
     normalize_angle,
     quaternion_from_yaw,
+    resolve_path_file,
     yaw_from_quaternion,
 )
 
@@ -157,6 +158,7 @@ class PurePursuitController(Node):
                 or self.min_lookahead > self.max_lookahead
                 or not all(math.isfinite(v) for v in (self.lookahead_base,self.lookahead_gain))):
             raise ValueError('invalid speed, start alignment or lookahead settings')
+        self.path_file = resolve_path_file(self.path_file, "truck_path_tracking")
         self.session = TrackingSession(self.path_file, self.use_local, self.local_frame)
         self.path_frame, self.waypoints = self.session.frame, self.session.points
         self.cumulative = cumulative_lengths(self.waypoints)
@@ -248,7 +250,9 @@ class PurePursuitController(Node):
             return response
         self.publish_zero(False)
         try:
-            path_file = str(self.get_parameter("path_file").value)
+            path_file = resolve_path_file(
+                str(self.get_parameter("path_file").value), "truck_path_tracking"
+            )
             candidate = TrackingSession(path_file, self.use_local, self.local_frame)
             if candidate.base_frame != self.session.base_frame:
                 raise ValueError('path base frame cannot change during reload')
@@ -367,7 +371,8 @@ class PurePursuitController(Node):
         segment_count = len(self.waypoints) - 1
         if not self.have_projection:
             start = 0
-            end = segment_count
+            # A closed route overlaps its start. Acquire the outgoing branch first.
+            end = min(segment_count, self.search_ahead) if self.session.closed else segment_count
         else:
             start = max(0, self.current_segment - self.search_back)
             end = min(segment_count, self.current_segment + self.search_ahead)

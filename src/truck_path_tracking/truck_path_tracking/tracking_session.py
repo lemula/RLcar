@@ -22,13 +22,14 @@ class TrackingSession:
         self.local = bool(local)
         self.local_frame = local_frame
         self.path_file = str(path_file)
-        frame, points = load_path(path_file)
+        frame, points = load_path(path_file, local_frame=local_frame if self.local else None)
         if not frame or not all(math.isfinite(v) for p in points for v in (p.x, p.y, p.yaw)):
             raise ValueError('path frame and finite coordinates are required')
         if any(p.speed is not None and (not math.isfinite(p.speed) or p.speed < 0) for p in points):
             raise ValueError('path speeds must be finite and nonnegative')
         validate_geometry(points)
         document = yaml.safe_load(Path(path_file).read_text(encoding='utf-8'))
+        self.closed = isinstance(document, dict) and document.get("closed") is True
         self.saved_origin = None
         if isinstance(document, dict) and 'local_origin' in document:
             self.saved_origin = LocalOrigin.from_dict(document['local_origin'])

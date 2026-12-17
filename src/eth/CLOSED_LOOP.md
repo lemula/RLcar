@@ -1,4 +1,6 @@
-# ETH PP4 实车闭环操作说明
+# ETH 实车闭环操作说明
+
+闭环入口默认加载 eth_1214，支持 4s.yaml、1lane.yaml、5right.yaml 和 6tanh.yaml。两条新增路线的启动参数分别为 path_file:=5right.yaml 和 path_file:=6tanh.yaml。5 号后轴起点为场地坐标 (3.800, 3.460) m，6 号为 (1.950, 3.380) m，均沿场地 +X 朝向。保留原轨迹和时延设置时，无需额外指定 model_dir。显式选择 PP4 可传入 model_dir:=pp4。下方 PP4 示例和离线结果保留作对照。
 
 安装目录为 /home/orin24/RLcar/src/eth。ROS 2 Jazzy 包沿用 eth_shadow。闭环入口为 eth_tracking.launch.py，算法为 TCN-GRU 第四轮学生，独立输出前轮转向增量。没有叠加 PID 或 SAC。只读 shadow 和 test_paths 入口保持独立。
 
@@ -27,7 +29,7 @@ source ./setup_env.sh
 
 ```bash
 ros2 run eth_shadow replay
-ros2 launch eth_shadow eth_tracking.launch.py path_file:=38.yaml near_zero_delay:=8,9,8,9 record_experiment:=false
+ros2 launch eth_shadow eth_tracking.launch.py model_dir:=pp4 path_file:=38.yaml near_zero_delay:=8,9,8,9 record_experiment:=false
 ```
 
 默认不启动串口、动捕、安全监督或油门，控制器不创建运动输出发布器。没有输入时会等待局部原点和传感器数据。Ctrl+C 退出。只读算法观察仍可用 ros2 run eth_shadow shadow --ros-args -p path_file:=38.yaml。两种入口不要与实车闭环并行使用。
@@ -54,7 +56,7 @@ ros2 node list
 
 ```bash
 ros2 launch eth_shadow eth_tracking.launch.py \
-  path_file:=2u.yaml near_zero_delay:=0,0,0,0 \
+  model_dir:=pp4 path_file:=2u.yaml near_zero_delay:=0,0,0,0 \
   start_state_receive:=true start_serial_bridge:=true serial_dry_run:=false \
   output_enabled:=true manual_hardware_estop_ack:=true \
   fixed_throttle:=0.15 record_experiment:=true
